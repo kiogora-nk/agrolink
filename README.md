@@ -1,80 +1,56 @@
-# BioFarm Fruits 🐉🥑
+# BioFarm Fruits
 
-A fruit & seedling marketplace for BioFarm Fruits (Nairobi, Kenya): customers browse and
-order produce online, and staff manage products, orders, and customer communication from
-an admin panel.
+Marketplace for dragon fruits, avocado seedlings and farming training in Kenya:
+online orders, crop-disease AI, climate advice, a blog, a point-of-sale till,
+and admin / chief-admin consoles.
 
-## Features
+**Stack:** MongoDB · Express · React · Node.js (TypeScript throughout).
+Previously Flask + Postgres; see [docs/MIGRATION.md](docs/MIGRATION.md).
 
-- 🛒 Marketplace with admin-approved products, stock, categories, and reviews
-- 📦 Order placement with PDF receipts (QR-verified, emailed to customer + admins)
-- 🔐 Accounts with login/registration, profile pages, and email-based password reset
-- 🌿 Crop disease detection — offline Naive Bayes symptom classifier (no API key needed;
-  optional hosted vision model when `CROP_VISION_API_KEY` is set)
-- 🌤️ Climate intelligence — real forecasts and farming advice via Open-Meteo (free, no key)
-- ✍️ Blog + CMS for editable site content
-- 👥 Role-based staff area (admin / chief admin / product manager)
-- 🔔 In-app notifications and transactional email via Gmail SMTP (fails soft if unset)
-- 📧 Monthly customer statement + system report emails (background scheduler)
-
-## Tech Stack
-
-- **Backend:** Flask, SQLAlchemy, Flask-Login, Flask-WTF (CSRF)
-- **Database:** SQLite (development) / PostgreSQL (production via `DATABASE_URL`)
-- **PDF:** ReportLab + qrcode
-- **Deployment:** Render (see `render.yaml`)
-
-## Local Development (Windows PowerShell)
-
-Production runs Python 3.11 (`runtime.txt`), so use the same locally. With
-[uv](https://docs.astral.sh/uv/) installed:
-
-```powershell
-uv venv .venv --python 3.11
-uv pip install --python .venv\Scripts\python.exe -r requirements.txt
-Copy-Item .env.example .env      # then edit .env with real values
-.venv\Scripts\python.exe app.py
+```
+server/   Express 5 API, Mongoose models, PDF/email/image services, tests
+client/   React 19 + Vite + Tailwind 4 SPA; functions/ = Cloudflare Pages edge (proxy + SEO)
+e2e/      Browser workflow test (Playwright driving Microsoft Edge / Chrome)
+docs/     MIGRATION, DEPLOYMENT, SEO, TESTING
+render.yaml                 API on Render (free)
+.github/workflows/          CI + monthly-report cron
 ```
 
-The app runs at http://localhost:5000 and prints the seeded staff login on first start.
-**Change the seeded passwords immediately** (Profile → Change Password) before going live.
+## Run it locally
+Node 20.19+ (22 recommended). No MongoDB install needed.
 
-> If `.env` holds the production `DATABASE_URL`, `python app.py` works on live data.
-> Remove that line locally to use a throwaway SQLite database instead.
+```bash
+npm run install:all
+cp server/.env.example server/.env        # defaults work for local dev
+npm run db          # terminal 1: local MongoDB replica set on :27018 (data in .devdb/)
+npm run dev:api     # terminal 2: API on http://localhost:4000
+npm run dev:web     # terminal 3: site on http://localhost:5173 (proxies /api)
+```
+On an empty database the first API start creates a chief admin `admin` and prints its
+password in the API log (or set `SEED_ADMIN_PASSWORD` first).
 
-### Tests
+To load the old Flask data: `cd server && npx tsx scripts/migrate-from-sql.ts --source sqlite:../instance/biofarm.db --apply` (see docs/MIGRATION.md).
 
-Each script builds its own throwaway SQLite database and sends no email:
-
-```powershell
-.venv\Scripts\python.exe _test_order_reliability.py
-.venv\Scripts\python.exe _test_seo_and_images.py
+## Tests
+```bash
+npm test             # 44 API integration tests on an in-memory MongoDB replica set
+npm run typecheck
+npm run build
+# full browser run against a running build (API with SERVE_CLIENT=1):
+cd e2e && npm i && BASE=http://localhost:4000 ADMIN_USER=… ADMIN_PASS=… node run.mjs
 ```
 
-## Configuration
+## Deploy
+Free tier, domain is the only cost: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-Copy `.env.example` to `.env` and fill in:
-
-| Variable | Purpose |
+## Useful scripts (server/)
+| Command | What it does |
 |---|---|
-| `SECRET_KEY` | Flask session/token signing key (long random string) |
-| `SITE_URL` | Public base URL, e.g. `https://biofarmfruits.co.ke` (canonical links, sitemap, emails) |
-| `MAIL_*` | Gmail SMTP credentials (app password) for outgoing email |
-| `COMPANY_*` | Contact details, social links shown across the site |
-| `DATABASE_URL` | PostgreSQL connection string in production (omit for SQLite) |
-| `CROP_VISION_API_KEY` / `CROP_VISION_MODEL` | Optional: image-based disease detection |
-| `CLOUDINARY_URL` | Image storage on Cloudinary (production). Unset = images stored in the database |
-| `GOOGLE_SITE_VERIFICATION` | Optional: Google Search Console HTML-tag verification value |
-| `CF_BEACON_TOKEN` | Optional: Cloudflare Web Analytics (cookieless) |
+| `npx tsx scripts/migrate-from-sql.ts --source postgres [--apply]` | Copy the old Flask database (read-only) into MongoDB, with backup + verification |
+| `node scripts/try-migration.mjs <file.db>` | Rehearse the migration on a SQLite file against a throwaway database |
+| `npx tsx scripts/create-admin.ts <user> <email> <password>` | Create or reset a chief admin |
+| `node scripts/dev-db.mjs` | Local MongoDB for development |
 
-## Deployment
-
-See **[DEPLOYMENT.md](DEPLOYMENT.md)**: free hosting setup (Render, Neon, Cloudinary,
-Cloudflare), Google Search Console, recovering from a database-quota outage,
-backups and rollback.
-
-## Security
-
-- Never commit `.env` (it is gitignored).
-- Rotate any secret or password that was ever committed to git history.
-- Staff passwords for seeded accounts must be changed on first login.
+## Health checks
+- `GET /api/health`: process is up (Render health check).
+- `GET /api/ready`: database reachable (503 if not).

@@ -1,27 +1,36 @@
-# Python
+# Dependencies and builds
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Environment / secrets (templates are server/.env.example, client/.env.example)
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# Local data: never commit databases, uploads or migration backups
+.devdb/
+backups/
+instance/
+uploads/
+*.db
+
+# Test output
+e2e/shots/
+e2e/reports/
+coverage/
+
+# Old Python tooling left on disk from the Flask app
 venv/
+.venv/
 __pycache__/
 *.pyc
-
-# Environment / secrets
-.env
-
-# Local databases and app instance data
-*.db
-instance/
-
-# User uploads (runtime data, not source)
-uploads/
-
-# Runtime locks
-*.lock
-
-# Claude Code worktrees
-.claude/worktrees/
-
-# Tailwind build tooling (CLI downloaded at build time, CSS is committed)
-tailwind-cli.exe
 tailwind-cli*
 
-# Local virtualenv (the working one; venv/ above is the old, broken one)
-.venv/
+# Editors / OS / tools
+.DS_Store
+Thumbs.db
+.vscode/
+.wrangler/
+.claude/worktrees/

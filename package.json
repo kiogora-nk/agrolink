@@ -1,0 +1,16 @@
+{
+  "name": "biofarm-fruits",
+  "private": true,
+  "description": "BioFarm Fruits marketplace - MERN (MongoDB, Express, React, Node.js)",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "db": "node server/scripts/dev-db.mjs",
+    "dev:api": "npm --prefix server run dev",
+    "dev:web": "npm --prefix client run dev",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "test": "npm --prefix server test",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck",
+    "e2e": "node e2e/run.mjs"
+  },
+  "engines": { "node": ">=20.19" }
+}

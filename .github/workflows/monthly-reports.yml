@@ -1,0 +1,28 @@
+# Free scheduler for the monthly customer statements + chief-admin report.
+# Render's free service sleeps, so an in-process timer cannot be trusted on
+# the 1st of the month; this wakes the API and asks it to send. The API sends
+# each month at most once, so retries and re-runs are safe.
+#
+# Repository secrets needed: API_URL (e.g. https://biofarmfruits.co.ke) and
+# CRON_SECRET (same value as the API's CRON_SECRET).
+name: Monthly reports
+
+on:
+  schedule:
+    - cron: '23 4 1 * *'   # 07:23 Nairobi time on the 1st
+  workflow_dispatch:
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake the API
+        run: curl -fsS --retry 6 --retry-delay 20 --retry-all-errors --max-time 90 "$API_URL/api/health"
+        env: { API_URL: '${{ secrets.API_URL }}' }
+      - name: Send last month's reports
+        run: |
+          curl -fsS --retry 3 --retry-delay 30 --retry-all-errors --max-time 300 \
+            -X POST -H "x-cron-secret: $CRON_SECRET" "$API_URL/api/cron/monthly-reports"
+        env:
+          API_URL: '${{ secrets.API_URL }}'
+          CRON_SECRET: '${{ secrets.CRON_SECRET }}'

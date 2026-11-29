@@ -1,63 +1,78 @@
+# Render Blueprint - the BioFarm Fruits API (Node.js + Express) on the FREE plan.
+# The React site is NOT hosted here: it is on Cloudflare Pages (see docs/DEPLOYMENT.md),
+# which proxies /api, /uploads, /sitemap.xml and /robots.txt to this service.
+#
+# Free-plan facts (render.com/docs/free, checked 2026-11-28):
+#  - the service sleeps after 15 minutes without traffic; the next request
+#    waits up to ~1 minute while it wakes (the site shows a "waking up" note)
+#  - 750 free instance hours per month
+#  - outbound SMTP (ports 25/465/587) is blocked: email goes through Brevo or
+#    Resend over HTTPS (BREVO_API_KEY / RESEND_API_KEY)
 services:
   - type: web
-    name: agrolink
-    runtime: python
-    buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn wsgi:app --workers 1 --threads 4 --worker-class gthread --timeout 120
+    name: biofarm-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: server
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
     envVars:
-      - key: SECRET_KEY
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      # MongoDB Atlas (free M0). Atlas > Connect > Drivers. Percent-encode
+      # special characters in the password.
+      - key: MONGODB_URI
         sync: false
-      - key: DEBUG
-        value: false
+      - key: MONGODB_DB
+        value: biofarm
+      # Random 48+ character string. Changing it signs everyone out.
+      - key: JWT_SECRET
+        generateValue: true
+      # Same random value in the Cloudflare Pages project (PROXY_SECRET).
+      - key: PROXY_SECRET
+        generateValue: true
+      # Public address of the site, e.g. https://biofarmfruits.co.ke
       - key: SITE_URL
         sync: false
-      # The app's database. Current setup: Neon Postgres (https://neon.tech).
-      # Paste the POOLED connection string from the Neon dashboard (the host
-      # contains "-pooler") as the value here, e.g.
-      #   postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require
-      # To copy existing data over, run:  python migrate_to_neon.py
-      # (set NEON_DATABASE_URL first - see the header of that script).
-      - key: DATABASE_URL
+      # Extra origins allowed to call the API directly (comma separated);
+      # only needed when the browser calls the API cross-origin.
+      - key: CORS_ORIGINS
         sync: false
-      # --- Email (Gmail SMTP) ---
-      # Without these set in the Render dashboard, ALL email silently fails
-      # (the app fails soft and only logs). MAIL_PASSWORD is a 16-char
-      # Google App Password, not the Gmail login password.
-      - key: MAIL_SERVER
-        value: smtp.gmail.com
-      - key: MAIL_PORT
-        value: "587"
-      - key: MAIL_USE_TLS
-        value: "True"
-      - key: MAIL_USERNAME
+      - key: COOKIE_SAMESITE
+        value: lax
+      # --- Email (pick one; Brevo is free for 300 emails/day) ---
+      - key: BREVO_API_KEY
         sync: false
-      - key: MAIL_PASSWORD
+      - key: RESEND_API_KEY
         sync: false
       - key: MAIL_DEFAULT_SENDER
         sync: false
       - key: CHIEF_ADMIN_EMAIL
         sync: false
-      # --- Image storage (Cloudinary free plan) ---
-      # Without this, uploads are stored as bytes in Postgres and served
-      # through the app - the load that exhausted the free Neon quota.
-      # Value: the "API environment variable" from the Cloudinary dashboard,
-      #   cloudinary://<api_key>:<api_secret>@<cloud_name>
-      # Then move existing images once: python migrate_images_to_cloudinary.py --apply
+      # --- Images (Cloudinary free plan). Without it images go to MongoDB
+      #     GridFS, which uses the 512 MB Atlas allowance.
       - key: CLOUDINARY_URL
         sync: false
-      # --- SEO ---
-      # SITE_URL above must be the public address, e.g. https://biofarmfruits.co.ke
-      # (it is used for canonical links and the sitemap).
-      # Google Search Console > Add property > HTML tag: paste only the
-      # content="..." value here.
+      # --- Monthly reports: shared secret for the GitHub Actions cron.
+      - key: CRON_SECRET
+        generateValue: true
+      # --- SEO / analytics (optional)
       - key: GOOGLE_SITE_VERIFICATION
         sync: false
-      # Optional, cookieless: Cloudflare dashboard > Analytics > Web Analytics
-      # > Add site > copy the token from the snippet.
       - key: CF_BEACON_TOKEN
         sync: false
-      # Optional: enables image-based disease detection
+      # --- Optional photo-based crop diagnosis (Claude). Costs money per use.
       - key: CROP_VISION_API_KEY
         sync: false
-      - key: CROP_VISION_MODEL
-        sync: false
+      # Company details (defaults match the old site; override if they change)
+      - key: COMPANY_PHONE
+        value: "0746767123"
+      - key: COMPANY_WHATSAPP
+        value: "0746767123"
+      - key: COMPANY_EMAIL
+        value: biofreshf@gmail.com
