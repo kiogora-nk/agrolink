@@ -35,10 +35,12 @@ Dashboard → copy the "API environment variable" (`cloudinary://key:secret@clou
 
 Gmail SMTP cannot work on Render's free plan: outbound ports 25, 465 and 587 are blocked there (since 26 Sep 2025). That is very likely why order emails from the current site stopped arriving.
 
-## 4. API on Render (free)
-1. Push this branch to GitHub. In Render, New → Blueprint, pick the repo. It reads `render.yaml`.
-2. Fill the `sync: false` values: `MONGODB_URI`, `SITE_URL=https://biofarmfruits.co.ke`, `BREVO_API_KEY`, `MAIL_DEFAULT_SENDER`, `CHIEF_ADMIN_EMAIL`, `CLOUDINARY_URL`.
-3. After the first deploy, open `https://<service>.onrender.com/api/ready`. It should return `{"status":"ready","database":"up"}`.
+## 4. Site + API on Render (free)
+`render.yaml` deploys the **whole site** (pages and API) as one service, so the site is live after this step alone. Steps 5–6 (Cloudflare Pages, own domain) are optional upgrades; if you do step 5, set `SERVE_CLIENT=0` on Render.
+
+1. Push this branch to GitHub. In Render, New → Blueprint, pick the repo and the `mern-migration` branch. It reads `render.yaml`.
+2. Fill the `sync: false` values: `MONGODB_URI`, `CLOUDINARY_URL`, `SITE_URL` (the `https://<service>.onrender.com` address Render shows; change it when the domain is ready), and for email `BREVO_API_KEY`, `MAIL_DEFAULT_SENDER`, `CHIEF_ADMIN_EMAIL`. Leave the others empty.
+3. After the first deploy, open `https://<service>.onrender.com/api/ready`. It should return `{"status":"ready","database":"up"}`. Then open the bare address: the site.
 4. Copy the generated `PROXY_SECRET` and `CRON_SECRET` values for the next steps.
 
 The old Flask service on Render can stay up until DNS is switched; it is not used by the new site.
