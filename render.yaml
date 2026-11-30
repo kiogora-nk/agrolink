@@ -1,6 +1,8 @@
-# Render Blueprint - the BioFarm Fruits API (Node.js + Express) on the FREE plan.
-# The React site is NOT hosted here: it is on Cloudflare Pages (see docs/DEPLOYMENT.md),
-# which proxies /api, /uploads, /sitemap.xml and /robots.txt to this service.
+# Render Blueprint - the WHOLE BioFarm Fruits site (React pages + Express API) as
+# one service on the FREE plan. Express serves client/dist and injects the SEO
+# <head> itself (SERVE_CLIENT=1), so no other host is needed to go live.
+# Optional later: put the site on Cloudflare Pages instead (docs/DEPLOYMENT.md)
+# and set SERVE_CLIENT to 0 here.
 #
 # Free-plan facts (render.com/docs/free, checked 2026-11-28):
 #  - the service sleeps after 15 minutes without traffic; the next request
@@ -10,13 +12,12 @@
 #    Resend over HTTPS (BREVO_API_KEY / RESEND_API_KEY)
 services:
   - type: web
-    name: biofarm-api
+    name: biofarm-fruits
     runtime: node
     plan: free
     region: frankfurt
-    rootDir: server
-    buildCommand: npm ci --include=dev && npm run build
-    startCommand: npm start
+    buildCommand: npm --prefix server ci --include=dev && npm --prefix client ci --include=dev && npm --prefix server run build && npm --prefix client run build
+    startCommand: npm --prefix server start
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
@@ -24,6 +25,11 @@ services:
         value: production
       - key: NODE_VERSION
         value: "22"
+      # Serve the built React site from this same service.
+      - key: SERVE_CLIENT
+        value: "1"
+      - key: CLIENT_DIST
+        value: ../client/dist
       # MongoDB Atlas (free M0). Atlas > Connect > Drivers. Percent-encode
       # special characters in the password.
       - key: MONGODB_URI
@@ -36,7 +42,8 @@ services:
       # Same random value in the Cloudflare Pages project (PROXY_SECRET).
       - key: PROXY_SECRET
         generateValue: true
-      # Public address of the site, e.g. https://biofarmfruits.co.ke
+      # Public address of the site: the onrender.com URL Render gives you, or
+      # your own domain later, e.g. https://biofarmfruits.co.ke
       - key: SITE_URL
         sync: false
       # Extra origins allowed to call the API directly (comma separated);
