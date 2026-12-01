@@ -4,6 +4,8 @@ import { Product } from '../models/Product.js';
 import { metaDescription, titleCase } from '../utils/text.js';
 import { company, socialLinks } from './company.js';
 import { contentMap, contentValue } from './content.js';
+import { cloudinaryConfig } from './images.js';
+import { clearPageCaches, ttlCache } from './pageCache.js';
 
 /**
  * Server-side <head> for crawlers and link previews.
@@ -29,7 +31,29 @@ export type HeadMeta = {
   ogImage?: string;
   jsonLd: unknown[];
   status: number;
+  // The page's main photo, fetched as soon as the HTML arrives.
+  preloadImage?: { href: string; srcset?: string; sizes?: string };
 };
+
+/**
+ * Same URLs the browser builds for <Picture size="full"> (client/src/utils/
+ * images.ts), so the early fetch is reused instead of downloading twice.
+ */
+const CLOUD = /^https:\/\/res\.cloudinary\.com\/([^/]+)\/image\/upload\/(.+)$/;
+function picturePreload(value: string | null | undefined, sizes: string): HeadMeta['preloadImage'] {
+  const v = (value || '').trim();
+  if (!v) return undefined;
+  const m = v.match(CLOUD);
+  const own = cloudinaryConfig()?.cloudName;
+  if (m && own && m[1] === own) {
+    const rest = m[2].replace(/^f_jpg\//, '');
+    const at = (w: number) => `https://res.cloudinary.com/${m[1]}/image/upload/c_limit,w_${w},f_auto,q_auto/${rest}`;
+    return { href: at(1600), srcset: [480, 960, 1600].map((w) => `${at(w)} ${w}w`).join(', '), sizes };
+  }
+  if (/^https?:/.test(v)) return { href: v };
+  if (v.startsWith('/uploads/')) return { href: v, srcset: `${v}?size=thumb 480w, ${v} 1600w`, sizes };
+  return undefined;
+}
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const jsonLd = (data: unknown) =>
@@ -120,7 +144,13 @@ const STATIC: Record<string, { title: string; description: () => string }> = {
   '/forgot-password': { title: 'Forgot Password', description: DEFAULT_DESCRIPTION },
 };
 
-export async function headFor(rawPath: string, search = ''): Promise<HeadMeta> {
+// Public heads are the same for every visitor: keep them 5 minutes (cleared on any content change).
+const headCache = ttlCache<HeadMeta>(5 * 60_000);
+export function headFor(rawPath: string, search = ''): Promise<HeadMeta> {
+  return headCache.get(`${rawPath}?${search}`, () => buildHead(rawPath, search), (m) => m.status === 200);
+}
+
+async function buildHead(rawPath: string, search = ''): Promise<HeadMeta> {
   const path = ('/' + rawPath.replace(/^\/+/, '')).replace(/\/+$/, '') || '/';
   const query = new URLSearchParams(search);
   const base = publicBaseUrl();
@@ -194,6 +224,8 @@ export async function headFor(rawPath: string, search = ''): Promise<HeadMeta> {
     meta.ogType = 'product';
     const img = previewImage(p.image);
     if (img) meta.ogImage = img;
+    // Must match the sizes on the product photo in client/src/pages/ProductDetail.tsx.
+    meta.preloadImage = picturePreload(p.image, '(min-width: 768px) 45vw, 92vw');
     // Deliberately no aggregateRating/review: starter reviews are not from
     // customers, and Google forbids marking up reviews a business wrote.
     const product: Record<string, unknown> = {
@@ -310,6 +342,9 @@ export function renderHead(meta: HeadMeta): string {
     `<title>${esc(meta.title)}</title>`,
     `<meta name="description" content="${esc(meta.description)}">`,
     meta.robots ? `<meta name="robots" content="${esc(meta.robots)}">` : `<link rel="canonical" href="${esc(meta.canonical)}">`,
+    meta.preloadImage
+      ? `<link rel="preload" as="image" href="${esc(meta.preloadImage.href)}"${meta.preloadImage.srcset ? ` imagesrcset="${esc(meta.preloadImage.srcset)}" imagesizes="${esc(meta.preloadImage.sizes || '')}"` : ''} fetchpriority="high">`
+      : '',
     `<meta property="og:site_name" content="${esc(c.name)}">`,
     `<meta property="og:type" content="${meta.ogType}">`,
     `<meta property="og:title" content="${esc(meta.title)}">`,
@@ -352,6 +387,7 @@ export async function sitemapXml(): Promise<string> {
 
 export function clearSitemapCache() {
   sitemapCache = null;
+  clearPageCaches();
 }
 
 export function robotsTxt(): string {

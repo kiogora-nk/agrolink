@@ -1,4 +1,5 @@
 import { SiteContent } from '../models/misc.js';
+import { clearPageCaches } from './pageCache.js';
 
 /** Editable CMS fields (kept identical to the Flask CONTENT_FIELDS). */
 export const CONTENT_FIELDS: Array<{ key: string; label: string; kind: 'text' | 'textarea' | 'image' }> = [
@@ -49,6 +50,7 @@ export function contentValue(map: Record<string, string | null>, key: string): s
 export async function setContent(key: string, value: string): Promise<void> {
   await SiteContent.updateOne({ key }, { $set: { value } }, { upsert: true });
   cache = null;
+  clearPageCaches();
 }
 
 export function clearContentCache() {

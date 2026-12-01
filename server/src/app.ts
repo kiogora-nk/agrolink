@@ -12,7 +12,24 @@ import { errorHandler, notFoundHandler } from './middleware/errors.js';
 import { csrfGuard, globalLimiter } from './middleware/security.js';
 import { configScript, serveUpload } from './controllers/public.controller.js';
 import { api } from './routes/index.js';
+import { productPublic } from './services/productPage.js';
 import { headFor, isNoindexPath, isPrivatePath, renderHead, robotsTxt, sitemapXml } from './services/seo.js';
+
+/**
+ * The data a page would fetch first, embedded in the HTML so the browser does
+ * not wait for a second round trip (React Query picks it up as initial data).
+ */
+async function pageData(pathname: string): Promise<string> {
+  const m = pathname.match(/^\/product\/(\d{1,12})$/);
+  if (!m) return '';
+  const pub = await productPublic(Number(m[1]));
+  if (!pub) return '';
+  const json = JSON.stringify({ key: ['product', m[1]], data: { ...pub.payload, myReview: null } })
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026');
+  return `<script type="application/json" id="bf-data">${json}</script>`;
+}
 
 export function createApp() {
   const app = express();
@@ -111,10 +128,14 @@ function mountClient(app: express.Express) {
     let html = template;
     let status = 200;
     try {
-      const meta = await headFor(req.path, req.url.split('?')[1] || '');
+      // All in parallel: each may need the database.
+      const [meta, config, data] = await Promise.all([
+        headFor(req.path, req.url.split('?')[1] || ''),
+        configScript().catch(() => ''),
+        pageData(req.path).catch(() => ''),
+      ]);
       status = meta.status;
-      const config = await configScript().catch(() => '');
-      html = template.replace(/<!--app-head-->[\s\S]*?<!--\/app-head-->/, `<!--app-head-->${renderHead(meta)}${config}<!--/app-head-->`);
+      html = template.replace(/<!--app-head-->[\s\S]*?<!--\/app-head-->/, `<!--app-head-->${renderHead(meta)}${config}${data}<!--/app-head-->`);
     } catch (err) {
       logger.warn({ err: (err as Error).message }, 'SEO head injection skipped');
     }

@@ -12,8 +12,9 @@ import * as climate from '../services/climate.js';
 import { sendEmailInBackground } from '../services/email.js';
 import { cloudinaryConfig, legacyFile, saveUploadedImage, thumbName, uploadsBucket } from '../services/images.js';
 import { adminEmails, notifyAdmins } from '../services/notify.js';
-import { alsoBought, forVisitor } from '../services/recommendations.js';
-import { ensureStarterReviews } from '../services/starterReviews.js';
+import { ttlCache, clearPageCaches } from '../services/pageCache.js';
+import { productPublic } from '../services/productPage.js';
+import { forVisitor } from '../services/recommendations.js';
 import { notFound, intParam } from '../utils/http.js';
 import { blogCard, productCard, reviewOut, userRef } from '../utils/serialize.js';
 import { containsRegex } from '../utils/text.js';
@@ -50,8 +51,9 @@ export async function config(_req: Request, res: Response) {
  * (so the strict CSP allows it): the React app reads it before its first
  * render, so the hero copy never changes - and shifts the page - after load.
  */
+const configCache = ttlCache<Awaited<ReturnType<typeof configPayload>>>(60_000);
 export async function configScript(): Promise<string> {
-  const json = JSON.stringify(await configPayload()).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+  const json = JSON.stringify(await configCache.get('config', configPayload)).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
   return `<script type="application/json" id="bf-config">${json}</script>`;
 }
 
@@ -128,28 +130,13 @@ export async function listProducts(req: Request, res: Response) {
 
 export async function productDetail(req: Request, res: Response) {
   const num = intParam(req.params.id);
-  const product = await Product.findOneAndUpdate({ num, status: 'approved' }, { $inc: { views: 1 } }, { returnDocument: 'after' })
-    .populate('farmer', PUBLIC_USER_FIELDS)
-    .lean();
-  if (!product) throw notFound('That product is not available.');
-  await ensureStarterReviews(product);
-  const [reviews, related, mine] = await Promise.all([
-    Review.find({ product: product._id }).sort({ createdAt: -1 }).limit(100).populate('user', PUBLIC_USER_FIELDS).lean(),
-    alsoBought(product, 4).catch(() => ({ items: [], basedOnPurchases: false })),
-    req.user ? Review.findOne({ product: product._id, user: req.user._id }, 'rating comment').lean() : null,
-  ]);
-  const avg = reviews.length ? reviews.reduce((a, r) => a + r.rating, 0) / reviews.length : 0;
+  const pub = await productPublic(num);
+  if (!pub) throw notFound('That product is not available.');
+  // The view counter never holds up the page.
+  void Product.updateOne({ num }, { $inc: { views: 1 } }).catch(() => undefined);
+  const mine = req.user ? await Review.findOne({ product: pub.productId, user: req.user._id }, 'rating comment').lean() : null;
   res.set('Cache-Control', 'private, no-cache');
-  res.json({
-    product: productCard(product),
-    reviews: reviews.map(reviewOut),
-    avgRating: Math.round(avg * 10) / 10,
-    reviewCount: reviews.length,
-    // 'Customers also bought' when purchase history exists, otherwise similar products.
-    related: related.items.map((p) => ({ id: p.num, name: p.name, price: p.price, image: p.image || '' })),
-    relatedBasis: related.basedOnPurchases ? 'purchases' : 'similar',
-    myReview: mine ? { rating: mine.rating, comment: mine.comment || '' } : null,
-  });
+  res.json({ ...pub.payload, myReview: mine ? { rating: mine.rating, comment: mine.comment || '' } : null });
 }
 
 export async function addReview(req: Request, res: Response) {
@@ -165,6 +152,7 @@ export async function addReview(req: Request, res: Response) {
     { upsert: true, returnDocument: 'after', includeResultMetadata: true },
   );
   const updated = Boolean(result.lastErrorObject?.updatedExisting);
+  clearPageCaches(); // the new review shows at once
   res.status(updated ? 200 : 201).json({ message: updated ? 'Review updated!' : 'Review added!' });
 }
 
