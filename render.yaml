@@ -78,8 +78,12 @@ services:
         sync: false
       # Company details (defaults match the old site; override if they change)
       - key: COMPANY_PHONE
+        value: "0745395981"
+      - key: COMPANY_PHONE_ALT
         value: "0746767123"
       - key: COMPANY_WHATSAPP
+        value: "0745395981"
+      - key: COMPANY_WHATSAPP_ALT
         value: "0746767123"
       - key: COMPANY_EMAIL
         value: biofreshf@gmail.com

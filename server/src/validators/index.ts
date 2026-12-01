@@ -205,12 +205,22 @@ export const posCheckoutSchema = z.object({
           .number({ error: 'The cart contained an item with an invalid quantity.' })
           .int('The cart contained an item with an invalid quantity.')
           .min(1, 'Quantities must be at least 1.')
-          .max(1000, 'A single line cannot exceed 1000 units.'),
+          .max(100000, 'A single line cannot exceed 100,000 units.'),
       }),
     )
     .min(1, 'Add at least one item before completing the sale.')
     .max(50, 'A single sale cannot contain more than 50 different items.'),
   paymentMethod: z.enum(['cash', 'mpesa'], { error: 'Choose a valid payment method.' }),
+  // Cash: what the customer handed over (optional; the change is worked out).
+  amountTendered: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number({ error: 'Enter the cash received as a number.' }).min(0).max(100000000).optional(),
+  ),
+  // M-Pesa: the transaction code from the customer's SMS (optional at the till).
+  paymentReference: z.preprocess(
+    (v) => (typeof v === 'string' ? v.trim().toUpperCase() || undefined : v),
+    z.string().regex(/^[A-Z0-9]{6,20}$/, 'Enter the M-Pesa transaction code (6-20 letters and digits).').optional(),
+  ),
   customerName: str(120).optional(),
   customerPhone: str(20).optional(),
   notes: str(500).optional(),

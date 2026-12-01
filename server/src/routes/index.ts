@@ -5,6 +5,8 @@ import * as auth from '../controllers/auth.controller.js';
 import * as chief from '../controllers/chief.controller.js';
 import * as pos from '../controllers/pos.controller.js';
 import * as pub from '../controllers/public.controller.js';
+import * as sub from '../controllers/subscription.controller.js';
+import { requireSubscription } from '../services/subscriptions.js';
 import { requireAdmin, requireAuth, requireChief, requirePos, requirePosManager, requireProductManager } from '../middleware/auth.js';
 import * as limit from '../middleware/security.js';
 import { upload } from '../middleware/upload.js';
@@ -60,10 +62,10 @@ api.post('/auth/change-password', requireAuth, limit.resetLimiter, auth.changePa
 api.get('/dashboard', requireAuth, account.dashboard);
 api.patch('/profile', requireAuth, upload.single('avatar'), account.updateProfile);
 api.get('/orders/mine', requireAuth, account.myOrders);
-api.post('/orders', requireAuth, limit.orderLimiter, account.placeOrder);
+api.post('/orders', requireAuth, limit.orderLimiter, requireSubscription('place orders'), account.placeOrder);
 api.get('/orders/:id', requireAuth, account.orderReceipt);
 api.get('/orders/:id/receipt.pdf', requireAuth, account.orderReceiptPdf);
-api.post('/products', requireProductManager, upload.single('image'), account.submitProduct);
+api.post('/products', requireProductManager, requireSubscription('list products'), upload.single('image'), account.submitProduct);
 api.get('/notifications', requireAuth, account.listNotifications);
 api.get('/notifications/summary', requireAuth, account.notificationSummary);
 api.post('/notifications/read-all', requireAuth, account.markAllNotificationsRead);
@@ -71,6 +73,14 @@ api.post('/notifications/:id/read', requireAuth, account.markNotificationRead);
 api.delete('/notifications/:id', requireAuth, account.deleteNotification);
 api.post('/report-issue/:reference', limit.formLimiter, account.reportIssue);
 api.post('/client-errors', limit.clientErrorLimiter, account.clientError);
+
+// ------------------------------------------------------------ subscriptions
+// Never gated by requireSubscription: people must always be able to pay.
+api.get('/subscription', requireAuth, sub.mySubscription);
+api.post('/subscription/checkout', requireAuth, limit.formLimiter, sub.checkout);
+api.get('/subscription/transactions/:id', requireAuth, sub.myTransaction);
+// Safaricom's server calls this (token in the path, no cookie, no CSRF header).
+api.post('/payments/mpesa/callback/:token', sub.mpesaCallback);
 
 // ------------------------------------------------------------------- admin
 const a = Router();
@@ -99,6 +109,7 @@ a.post('/notify', admin.broadcast);
 a.get('/reset-requests', admin.listResetRequests);
 a.post('/reset-requests/:id/link', admin.generateResetLink);
 a.get('/errors', admin.listErrors);
+a.post('/errors/resolve-all', admin.resolveAllErrors);
 a.post('/errors/:id/resolve', admin.resolveError);
 a.get('/training', admin.listTraining);
 a.post('/training/:id/status', admin.updateTraining);
@@ -122,6 +133,14 @@ c.post('/staff', chief.createStaff);
 c.get('/email-status', chief.emailStatus);
 c.post('/test-email', chief.testEmail);
 c.post('/reports/send', chief.sendReportsNow);
+c.get('/subscriptions', sub.adminOverview);
+c.put('/subscriptions/settings', sub.saveSettings);
+c.post('/subscriptions/activate', sub.activate);
+c.post('/subscriptions/deactivate', sub.deactivate);
+c.get('/subscriptions/subscribers', sub.subscribers);
+c.get('/subscriptions/analytics', sub.analytics);
+c.get('/subscriptions/audit', sub.auditLog);
+c.post('/subscriptions/manual-payment', sub.recordManualPayment);
 c.get('/reports/preview.pdf', chief.previewReport);
 api.use('/chief', c);
 

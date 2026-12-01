@@ -3,6 +3,7 @@ import { logger } from '../config/logger.js';
 import { dbReady } from '../config/db.js';
 import { previousMonthRange, sendMonthlyReports } from '../controllers/chief.controller.js';
 import { JobRun } from '../models/misc.js';
+import { subscriptionTick } from './subscriptions.js';
 
 /**
  * Monthly reports without a cron daemon.
@@ -18,6 +19,7 @@ let timer: NodeJS.Timeout | null = null;
 
 async function tick() {
   if (!dbReady()) return;
+  await subscriptionTick();
   const now = new Date();
   // Same hour-of-day guard as before: not before 07:00 UTC on the 1st.
   if (now.getUTCDate() === 1 && now.getUTCHours() < 7) return;

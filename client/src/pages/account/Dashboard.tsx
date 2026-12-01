@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { SubscriptionPanel } from '../../components/SubscriptionPanel';
 import { Avatar, ErrorState, Spinner, StatusBadge } from '../../components/ui';
 import { useMe } from '../../hooks/data';
 import { useSeo } from '../../hooks/useSeo';
@@ -30,6 +31,8 @@ export default function Dashboard() {
           <p className="text-slate-600">Welcome back, {user?.username}!</p>
         </div>
       </div>
+
+      <SubscriptionPanel />
 
       {d.openIssues.length > 0 && (
         <div className="rounded border border-amber-300 bg-amber-50 p-4">

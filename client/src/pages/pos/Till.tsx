@@ -22,6 +22,8 @@ export default function Till() {
   const [cart, setCart] = useState<Record<number, Line>>({});
   const [method, setMethod] = useState<'cash' | 'mpesa'>('cash');
   const [customer, setCustomer] = useState({ customerName: '', customerPhone: '', notes: '' });
+  const [tendered, setTendered] = useState('');
+  const [mpesaCode, setMpesaCode] = useState('');
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState(newToken);
 
@@ -32,7 +34,11 @@ export default function Till() {
   });
   const ids = Object.keys(cart).map(Number);
   const count = ids.reduce((a, id) => a + cart[id].qty, 0);
-  const total = ids.reduce((a, id) => a + cart[id].qty * cart[id].price, 0);
+  const total = Math.round(ids.reduce((a, id) => a + cart[id].qty * cart[id].price, 0) * 100) / 100;
+  const given = tendered.trim() === '' ? null : Number(tendered);
+  const short = method === 'cash' && given !== null && (!Number.isFinite(given) || given < total);
+  const change = method === 'cash' && given !== null && !short ? Math.round((given - total) * 100) / 100 : null;
+  const codeBad = method === 'mpesa' && mpesaCode !== '' && !/^[A-Z0-9]{6,20}$/.test(mpesaCode);
 
   const add = (p: Item) =>
     setCart((c) => {
@@ -48,16 +54,34 @@ export default function Till() {
       if (next < 1 || next > line.stock) return c;
       return { ...c, [id]: { ...line, qty: next } };
     });
+  const setQty = (id: number, raw: string) =>
+    setCart((c) => {
+      const line = c[id];
+      if (!line) return c;
+      const n = Math.floor(Number(raw));
+      if (!Number.isFinite(n) || n < 1) return c;
+      return { ...c, [id]: { ...line, qty: Math.min(n, line.stock, 100000) } };
+    });
   const remove = (id: number) => setCart(({ [id]: _, ...rest }) => rest);
 
   const checkout = useAction(
     () => api<{ message: string; sale: { id: number } }>('/api/pos/checkout', {
-      body: { idempotencyKey: token, paymentMethod: method, cart: ids.map((id) => ({ id, qty: cart[id].qty })), ...customer },
+      body: {
+        idempotencyKey: token,
+        paymentMethod: method,
+        cart: ids.map((id) => ({ id, qty: cart[id].qty })),
+        ...customer,
+        ...(method === 'cash' && given !== null ? { amountTendered: given } : {}),
+        ...(method === 'mpesa' && mpesaCode ? { paymentReference: mpesaCode } : {}),
+      },
     }),
     {
       invalidate: [['pos']],
       onSuccess: (r) => {
         setCart({});
+        setTendered('');
+        setMpesaCode('');
+        setCustomer({ customerName: '', customerPhone: '', notes: '' });
         setToken(newToken());
         navigate(`/pos/sale/${r.sale.id}/receipt`);
       },
@@ -149,10 +173,10 @@ export default function Till() {
                       </div>
                       <div className="flex items-center gap-1">
                         <button type="button" onClick={() => step(id, -1)} disabled={l.qty <= 1} aria-label={`One less ${l.name}`} className="h-9 w-9 rounded-md border border-slate-300 font-bold disabled:opacity-40">−</button>
-                        <span className="w-7 text-center text-sm font-bold tabular-nums">{l.qty}</span>
+                        <input type="number" inputMode="numeric" min={1} max={l.stock} value={l.qty} onChange={(e) => setQty(id, e.target.value)} onFocus={(e) => e.target.select()} aria-label={`Quantity of ${l.name}`} className="h-9 w-14 rounded-md border border-slate-300 text-center text-sm font-bold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
                         <button type="button" onClick={() => step(id, 1)} disabled={l.qty >= l.stock} aria-label={`One more ${l.name}`} className="h-9 w-9 rounded-md border border-slate-300 font-bold disabled:opacity-40">+</button>
                       </div>
-                      <span className="w-20 text-right text-sm font-bold tabular-nums">{money(l.qty * l.price)}</span>
+                      <span className="w-24 shrink-0 whitespace-nowrap text-right text-sm font-bold tabular-nums">{num(l.qty * l.price)}</span>
                       <button type="button" onClick={() => remove(id)} aria-label={`Remove ${l.name} from the sale`} className="rounded p-1.5 text-lg text-slate-400 hover:bg-red-50 hover:text-red-600">×</button>
                     </li>
                   );
@@ -170,7 +194,22 @@ export default function Till() {
                   </label>
                 ))}
               </div>
-              {method === 'mpesa' && <p className="mt-1 text-xs text-slate-500">M-Pesa sales are saved as <strong>pending</strong> until an administrator confirms the transaction code.</p>}
+              {method === 'cash' && (
+                <div className="mt-2">
+                  <label htmlFor="tendered" className="text-sm font-semibold">Cash received (KES) <span className="font-normal text-slate-500">optional</span></label>
+                  <input id="tendered" type="number" inputMode="decimal" min={0} step="any" value={tendered} onChange={(e) => setTendered(e.target.value)} placeholder={total ? String(total) : '0'} className="input mt-1" />
+                  {short && <p className="mt-1 text-sm font-semibold text-red-700">Less than the total of {money(total)}.</p>}
+                  {change !== null && <p className="mt-1 text-base font-bold text-green-700">Change: {money(change)}</p>}
+                </div>
+              )}
+              {method === 'mpesa' && (
+                <div className="mt-2">
+                  <label htmlFor="mpesaCode" className="text-sm font-semibold">M-Pesa code <span className="font-normal text-slate-500">optional</span></label>
+                  <input id="mpesaCode" maxLength={20} autoComplete="off" value={mpesaCode} onChange={(e) => setMpesaCode(e.target.value.toUpperCase().replace(/s/g, ''))} placeholder="e.g. QK73HS92LM" className="input mt-1 uppercase" />
+                  {codeBad && <p className="mt-1 text-sm text-red-700">6–20 letters and digits, as in the customer's SMS.</p>}
+                  <p className="mt-1 text-xs text-slate-500">The sale stays <strong>pending</strong> until an administrator checks the code on the M-Pesa statement and confirms it.</p>
+                </div>
+              )}
             </fieldset>
             <details className="mt-3">
               <summary className="cursor-pointer text-sm font-semibold">Customer details (optional)</summary>
@@ -182,7 +221,7 @@ export default function Till() {
             </details>
             <div className="mt-4 flex gap-2">
               <button type="button" onClick={() => ids.length && window.confirm('Clear the current sale?') && setCart({})} className="btn-outline">Clear</button>
-              <button type="button" onClick={() => checkout.run()} disabled={!ids.length || checkout.isPending} className="btn-primary flex-1 py-3 text-base">
+              <button type="button" onClick={() => checkout.run()} disabled={!ids.length || checkout.isPending || short || codeBad} className="btn-primary flex-1 py-3 text-base">
                 {checkout.isPending ? 'Saving…' : 'Complete sale'}
               </button>
             </div>

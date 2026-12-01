@@ -98,6 +98,8 @@ export type Sale = {
   paymentMethod: 'cash' | 'mpesa';
   paymentStatus: 'pending' | 'confirmed' | 'failed';
   paymentReference: string;
+  amountTendered: number | null;
+  changeGiven: number | null;
   status: 'completed' | 'voided';
   notes: string;
   items: Array<{ productId: number | null; productName: string; unitPrice: number; quantity: number; lineTotal: number }>;

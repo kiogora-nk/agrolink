@@ -30,7 +30,9 @@ function Table({ head, rows, empty }: { head: string[]; rows: Array<Array<string
 
 export default function Summary() {
   useSeo('Daily sales summary', { noindex: true });
-  const [day, setDay] = useState(() => new Date().toISOString().slice(0, 10));
+  // Kenya time (UTC+3): the same "today" the server uses.
+  const today = () => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
+  const [day, setDay] = useState(today);
   const q = useQuery({ queryKey: ['pos', 'summary', day], queryFn: () => api<Data>(`/api/pos/summary?date=${day}`) });
   const d = q.data;
   return (
@@ -38,12 +40,12 @@ export default function Summary() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Daily summary</h1>
-          <p className="text-sm text-slate-600">{day} (UTC day)</p>
+          <p className="text-sm text-slate-600">{day} · Kenya time</p>
         </div>
         <div className="flex items-end gap-2">
           <div>
             <label htmlFor="summaryDate" className="label">Date</label>
-            <input id="summaryDate" type="date" value={day} max={new Date().toISOString().slice(0, 10)} onChange={(e) => e.target.value && setDay(e.target.value)} className="input" />
+            <input id="summaryDate" type="date" value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} className="input" />
           </div>
           <Link to="/pos" className="btn-outline">Till</Link>
         </div>

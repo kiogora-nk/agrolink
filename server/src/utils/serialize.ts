@@ -111,6 +111,8 @@ export function saleOut(s: Lean) {
     paymentMethod: s.paymentMethod,
     paymentStatus: s.paymentStatus,
     paymentReference: s.paymentReference || '',
+    amountTendered: s.amountTendered ?? null,
+    changeGiven: s.changeGiven ?? null,
     status: s.status,
     notes: s.notes || '',
     items: (s.items || []).map((i: Lean) => ({

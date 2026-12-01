@@ -34,6 +34,9 @@ const saleSchema = new Schema(
     paymentMethod: { type: String, enum: POS_PAYMENT_METHODS, default: 'cash' },
     paymentStatus: { type: String, enum: ['pending', 'confirmed', 'failed'], default: 'pending' },
     paymentReference: { type: String, maxlength: 40 },
+    // Cash handling at the counter: what the customer handed over and the change.
+    amountTendered: { type: Number, min: 0 },
+    changeGiven: { type: Number, min: 0 },
     status: { type: String, enum: ['completed', 'voided'], default: 'completed' },
     notes: { type: String, maxlength: 500 },
     idempotencyKey: { type: String, maxlength: 64 },
@@ -51,6 +54,7 @@ saleSchema.index({ num: 1 }, { unique: true });
 saleSchema.index({ idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } });
 saleSchema.index({ createdAt: -1, status: 1 });
 saleSchema.index({ cashier: 1, createdAt: -1 });
+saleSchema.index({ paymentReference: 1 }, { partialFilterExpression: { paymentReference: { $type: 'string' } } });
 
 jsonShape(saleSchema);
 

@@ -13,6 +13,16 @@ import { containsRegex } from '../utils/text.js';
 import * as v from '../validators/index.js';
 
 const CATALOGUE_LIMIT = 60;
+// The shop runs on Kenya time (EAT, UTC+3, no daylight saving): a "day" on the
+// till and in the summary is a Nairobi day, not a UTC day.
+const KENYA_OFFSET_MS = 3 * 3600 * 1000;
+export const kenyaDay = (d = new Date()) => new Date(d.getTime() + KENYA_OFFSET_MS).toISOString().slice(0, 10);
+
+/** Refuse an M-Pesa code already used on another live sale (double counting). */
+async function assertCodeUnused(code: string, exceptNum?: number) {
+  const other = await Sale.findOne({ paymentReference: code, status: 'completed', paymentStatus: { $ne: 'failed' }, ...(exceptNum ? { num: { $ne: exceptNum } } : {}) }, 'saleNumber').lean();
+  if (other) throw badRequest(`M-Pesa code ${code} is already recorded on sale ${other.saleNumber}.`);
+}
 const SALES_PER_PAGE = 20;
 
 export async function catalogue(req: Request, res: Response) {
@@ -49,7 +59,7 @@ export async function checkout(req: Request, res: Response) {
   const cart = new Map<number, number>();
   for (const line of body.cart) {
     const qty = (cart.get(line.id) || 0) + line.qty;
-    if (qty > 1000) throw badRequest('A single line cannot exceed 1000 units.');
+    if (qty > 100000) throw badRequest('A single line cannot exceed 100,000 units.');
     cart.set(line.id, qty);
   }
   const nums = [...cart.keys()];
@@ -69,6 +79,14 @@ export async function checkout(req: Request, res: Response) {
   // No tax line: the business has not supplied a tax registration or rate.
   const cashPaid = !POS_PENDING_METHODS.includes(body.paymentMethod);
   const cashier = req.user!;
+  let tender: { amountTendered: number; changeGiven: number } | null = null;
+  if (cashPaid && body.amountTendered !== undefined) {
+    const given = Math.round(body.amountTendered * 100) / 100;
+    if (given < subtotal) throw badRequest(`Cash received (KES ${given.toLocaleString('en-KE')}) is less than the total (KES ${subtotal.toLocaleString('en-KE')}).`);
+    tender = { amountTendered: given, changeGiven: Math.round((given - subtotal) * 100) / 100 };
+  }
+  const mpesaCode = !cashPaid ? body.paymentReference : undefined;
+  if (mpesaCode) await assertCodeUnused(mpesaCode);
 
   let sale: { num: number; saleNumber: string; paymentStatus: string };
   try {
@@ -88,7 +106,7 @@ export async function checkout(req: Request, res: Response) {
         }
         const num = await nextNum('sale', session);
         const now = new Date();
-        const saleNumber = `POS-${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(num).padStart(5, '0')}`;
+        const saleNumber = `POS-${kenyaDay(now).slice(0, 7).replace('-', '')}-${String(num).padStart(5, '0')}`;
         const [created] = await Sale.create(
           [
             {
@@ -104,6 +122,8 @@ export async function checkout(req: Request, res: Response) {
               paymentStatus: cashPaid ? 'confirmed' : 'pending',
               status: 'completed',
               notes: body.notes,
+              ...(tender ?? {}),
+              ...(mpesaCode ? { paymentReference: mpesaCode } : {}),
               idempotencyKey: body.idempotencyKey,
               items: lines,
               ...(cashPaid ? { confirmedAt: now, confirmedBy: cashier._id } : {}),
@@ -142,7 +162,12 @@ export async function checkout(req: Request, res: Response) {
   }
   res.status(201).json({
     sale: { id: sale.num, saleNumber: sale.saleNumber },
-    message: sale.paymentStatus === 'pending' ? `Sale ${sale.saleNumber} recorded. M-Pesa payment is pending confirmation.` : `Sale ${sale.saleNumber} completed.`,
+    change: tender?.changeGiven ?? null,
+    message: sale.paymentStatus === 'pending'
+      ? `Sale ${sale.saleNumber} recorded. M-Pesa payment is pending confirmation.`
+      : tender && tender.changeGiven > 0
+        ? `Sale ${sale.saleNumber} completed. Give change: KES ${tender.changeGiven.toLocaleString('en-KE')}.`
+        : `Sale ${sale.saleNumber} completed.`,
   });
 }
 
@@ -183,6 +208,7 @@ export async function updatePayment(req: Request, res: Response) {
   sale.confirmedAt = new Date();
   sale.confirmedBy = req.user!._id;
   if (body.action === 'confirm') {
+    await assertCodeUnused(body.paymentReference, sale.num);
     sale.paymentReference = body.paymentReference;
     sale.paymentStatus = 'confirmed';
   } else {
@@ -227,8 +253,8 @@ export async function voidSale(req: Request, res: Response) {
 
 export async function summary(req: Request, res: Response) {
   const q = v.posSummaryQuery.parse(req.query);
-  const day = q.date || new Date().toISOString().slice(0, 10);
-  const start = new Date(`${day}T00:00:00.000Z`);
+  const day = q.date || kenyaDay();
+  const start = new Date(`${day}T00:00:00.000+03:00`);
   if (Number.isNaN(start.getTime())) throw badRequest('That date could not be read.');
   const end = new Date(start.getTime() + 86400000);
   const window = { createdAt: { $gte: start, $lt: end } };
@@ -261,6 +287,7 @@ export async function summary(req: Request, res: Response) {
     totals.filter((t) => pred(t._id)).reduce((a, t) => ({ count: a.count + t.n, value: a.value + t.v }), { count: 0, value: 0 });
   res.json({
     day,
+    timezone: 'Africa/Nairobi',
     completed: sum((k) => k.status === 'completed'),
     paid: sum((k) => k.status === 'completed' && k.payment === 'confirmed'),
     pending: sum((k) => k.status === 'completed' && k.payment === 'pending'),

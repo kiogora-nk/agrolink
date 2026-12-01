@@ -15,7 +15,10 @@ import { forbidden, HttpError } from '../utils/http.js';
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 export function csrfGuard(req: Request, _res: Response, next: NextFunction) {
   if (SAFE.has(req.method)) return next();
-  if (req.path.startsWith('/api/cron/')) return next(); // secret-authenticated, no cookie
+  // Secret-authenticated server-to-server calls (no cookie). originalUrl, not
+  // path: this guard is mounted under /api, where req.path drops the prefix.
+  const url = req.originalUrl.split('?')[0];
+  if (url.startsWith('/api/cron/') || url.startsWith('/api/payments/mpesa/callback/')) return next();
   if (req.get('x-requested-with') !== 'fetch') return next(forbidden('Request blocked (missing CSRF header).'));
   const origin = req.get('origin');
   if (origin && origin !== 'null') {

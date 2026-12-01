@@ -64,6 +64,7 @@ const P = {
   ChiefDashboard: page(() => import('../pages/chief/Dashboard')),
   ChiefCreateAdmin: page(() => import('../pages/chief/CreateAdmin')),
   ChiefTestEmail: page(() => import('../pages/chief/TestEmail')),
+  ChiefSubscriptions: page(() => import('../pages/chief/Subscriptions')),
   Pos: page(() => import('../pages/pos/Till')),
   PosSales: page(() => import('../pages/pos/Sales')),
   PosReceipt: page(() => import('../pages/pos/Receipt')),
@@ -137,6 +138,7 @@ export const router = createBrowserRouter([
       { path: '/chief-admin', element: g(<P.ChiefDashboard />, isChief, 'Chief admin access required.') },
       { path: '/chief-admin/create-admin', element: g(<P.ChiefCreateAdmin />, isChief, 'Chief admin access required.') },
       { path: '/chief-admin/test-email', element: g(<P.ChiefTestEmail />, isChief, 'Chief admin access required.') },
+      { path: '/chief-admin/subscriptions', element: g(<P.ChiefSubscriptions />, isChief, 'Chief admin access required.') },
 
       { path: '/pos', element: g(<P.Pos />, canPos, 'Point-of-sale access required.') },
       { path: '/pos/sales', element: g(<P.PosSales />, canPos, 'Point-of-sale access required.') },

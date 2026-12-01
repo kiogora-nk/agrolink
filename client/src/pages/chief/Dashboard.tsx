@@ -50,6 +50,13 @@ export default function ChiefDashboard() {
           </div>
         </div>
         <div className="card">
+          <h2 className="text-lg font-bold">Subscriptions</h2>
+          <p className="mt-1 text-sm text-slate-600">Prepare buyer and seller subscription prices and switch them on when the marketplace is ready. Off until you activate it.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link to="/chief-admin/subscriptions" className="btn-primary">Subscription management</Link>
+          </div>
+        </div>
+        <div className="card">
           <h2 className="text-lg font-bold">Monthly reports</h2>
           <p className="mt-1 text-sm text-slate-600">Statements go to every customer; the full system report comes to you. They are also sent automatically each month.</p>
           <div className="mt-3 flex flex-wrap gap-2">

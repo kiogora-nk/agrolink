@@ -38,10 +38,10 @@ const schema = z.object({
 
   // Company identity (kept identical to the Flask defaults).
   COMPANY_NAME: z.string().default('BioFarm Fruits'),
-  COMPANY_PHONE: z.string().default('0746767123'),
-  COMPANY_PHONE_ALT: z.string().default('0745395981'),
-  COMPANY_WHATSAPP: z.string().default('0746767123'),
-  COMPANY_WHATSAPP_ALT: z.string().default('0716091772'),
+  COMPANY_PHONE: z.string().default('0745395981'),
+  COMPANY_PHONE_ALT: z.string().default('0746767123'),
+  COMPANY_WHATSAPP: z.string().default('0745395981'),
+  COMPANY_WHATSAPP_ALT: z.string().default('0746767123'),
   COMPANY_EMAIL: z.string().default('biofreshf@gmail.com'),
   COMPANY_ADDRESS: z.string().default('Nairobi, Kenya'),
   COMPANY_TIKTOK: z.string().default('https://www.tiktok.com/@dragon_fruit_012'),
@@ -56,6 +56,16 @@ const schema = z.object({
   // configured (Gmail script, Brevo, Resend, then SMTP). Render's free tier
   // blocks outbound SMTP ports, so production on Render needs an HTTP provider.
   EMAIL_PROVIDER: z.enum(['auto', 'gmail_script', 'brevo', 'resend', 'smtp', 'log']).default('auto'),
+  // M-Pesa Daraja (subscription payments). Empty = payments not available yet.
+  MPESA_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
+  MPESA_CONSUMER_KEY: z.string().default(''),
+  MPESA_CONSUMER_SECRET: z.string().default(''),
+  MPESA_SHORTCODE: z.string().default(''),
+  MPESA_PASSKEY: z.string().default(''),
+  MPESA_TYPE: z.enum(['paybill', 'till']).default('paybill'),
+  MPESA_PARTY_B: z.string().default(''),
+  MPESA_CALLBACK_TOKEN: z.string().default(''),
+
   // Gmail over HTTPS: a Google Apps Script web app running in the shop's own
   // Gmail account (docs/gmail-script.gs). URL is the /exec deployment URL.
   GMAIL_SCRIPT_URL: z.string().default(''),

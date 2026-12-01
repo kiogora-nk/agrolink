@@ -16,10 +16,11 @@ export default function PosReceipt() {
   const { user } = useMe();
   const q = useQuery({ queryKey: ['pos', 'sale', id], queryFn: () => api<Data>(`/api/pos/sales/${encodeURIComponent(id)}`) });
   useSeo(q.data ? `Receipt ${q.data.sale.saleNumber}` : 'Receipt', { noindex: true });
-  const [code, setCode] = useState('');
+  // null until the admin types: the code the cashier recorded is the starting value.
+  const [code, setCode] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const inv = { invalidate: [['pos']] };
-  const pay = useAction((action: 'confirm' | 'fail') => api<{ message: string }>(`/api/pos/sales/${id}/payment`, { body: action === 'confirm' ? { action, paymentReference: code } : { action } }), inv);
+  const pay = useAction((action: 'confirm' | 'fail') => api<{ message: string }>(`/api/pos/sales/${id}/payment`, { body: action === 'confirm' ? { action, paymentReference: code ?? q.data?.sale.paymentReference ?? '' } : { action } }), inv);
   const voidSale = useAction(() => api<{ message: string }>(`/api/pos/sales/${id}/void`, { body: { reason } }), { ...inv, confirm: 'Void this sale and return the stock?' });
   if (q.isPending) return <Spinner />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
@@ -64,6 +65,8 @@ export default function PosReceipt() {
         <div className="mt-2 border-t pt-2">
           <div className="flex justify-between"><span>Subtotal</span><span>KES {num(s.subtotal)}</span></div>
           <div className="flex justify-between text-base font-bold"><span>Total</span><span>KES {num(s.total)}</span></div>
+          {s.amountTendered != null && <div className="flex justify-between"><span>Cash received</span><span>KES {num(s.amountTendered)}</span></div>}
+          {s.changeGiven != null && <div className="flex justify-between"><span>Change</span><span>KES {num(s.changeGiven)}</span></div>}
         </div>
         {s.notes && <p className="mt-2">Note: {s.notes}</p>}
         <p className="mt-3 text-center">Thank you for your business.</p>
@@ -74,9 +77,9 @@ export default function PosReceipt() {
           <h2 className="font-bold">Confirm M-Pesa payment</h2>
           <p className="text-sm text-slate-600">Check the transaction code on the M-Pesa statement before confirming. The confirmation is recorded against your account.</p>
           <label htmlFor="pref" className="label mt-2">M-Pesa transaction code</label>
-          <input id="pref" required maxLength={20} autoComplete="off" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="e.g. QK73HS92LM" className="input uppercase" />
+          <input id="pref" required maxLength={20} autoComplete="off" value={code ?? s.paymentReference} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="e.g. QK73HS92LM" className="input uppercase" />
           <div className="mt-3 flex gap-2">
-            <button type="submit" disabled={pay.isPending || code.length < 6} className="btn bg-green-600 text-white">Confirm payment</button>
+            <button type="submit" disabled={pay.isPending || (code ?? s.paymentReference).length < 6} className="btn bg-green-600 text-white">Confirm payment</button>
             <button type="button" disabled={pay.isPending} onClick={() => window.confirm('Mark this payment as failed?') && pay.run('fail')} className="btn-danger">Mark failed</button>
           </div>
         </form>

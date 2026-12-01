@@ -5,16 +5,16 @@ import type { SessionUser, SiteConfig } from '../types';
 const FALLBACK_CONFIG: SiteConfig = {
   company: {
     name: 'BioFarm Fruits',
-    phone: '0746767123',
-    phoneAlt: '0745395981',
-    whatsapp: '0746767123',
-    whatsappAlt: '0716091772',
+    phone: '0745395981',
+    phoneAlt: '0746767123',
+    whatsapp: '0745395981',
+    whatsappAlt: '0746767123',
     email: 'biofreshf@gmail.com',
     address: 'Nairobi, Kenya',
   },
   social: {
-    whatsapp: 'https://wa.me/254746767123',
-    whatsappAlt: 'https://wa.me/254716091772',
+    whatsapp: 'https://wa.me/254745395981',
+    whatsappAlt: 'https://wa.me/254746767123',
     youtube: 'https://www.youtube.com/@bio_fresh_orchard',
     tiktok: 'https://www.tiktok.com/@dragon_fruit_012',
     instagram: '',

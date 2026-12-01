@@ -381,6 +381,27 @@ export async function resolveError(req: Request, res: Response) {
   res.json({ message: `Error ${r.reference} marked resolved.` });
 }
 
+/**
+ * Clear the backlog in one go (e.g. reports left over from the old site).
+ * Each person who reported one of them gets ONE "resolved" notice, not one
+ * per report, and the matching "New error to resolve" admin alerts are read.
+ */
+export async function resolveAllErrors(req: Request, res: Response) {
+  const open = await ErrorReport.find({ status: 'open' }, 'user').lean();
+  if (!open.length) return res.json({ resolved: 0, notified: 0, message: 'There are no open error reports.' });
+  const now = new Date();
+  const r = await ErrorReport.updateMany(
+    { _id: { $in: open.map((o) => o._id) }, status: 'open' },
+    { $set: { status: 'resolved', resolvedAt: now, resolvedBy: req.user!._id } },
+  );
+  const reporters = [...new Set(open.map((o) => (o.user ? String(o.user) : '')).filter(Boolean))];
+  for (const u of reporters) {
+    await notifyUser(u, 'Issues resolved', 'The problems you reported have been fixed. Please try again - thank you for your patience.', 'resolved');
+  }
+  await Notification.updateMany({ type: 'error', read: false }, { $set: { read: true } });
+  res.json({ resolved: r.modifiedCount, notified: reporters.length, message: `${r.modifiedCount} error report${r.modifiedCount === 1 ? '' : 's'} marked resolved; ${reporters.length} reporter${reporters.length === 1 ? '' : 's'} notified.` });
+}
+
 // ----------------------------------------------------------------- training
 function trainingOut(t: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
   return {

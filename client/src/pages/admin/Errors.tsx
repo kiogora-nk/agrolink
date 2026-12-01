@@ -17,16 +17,25 @@ export default function Errors() {
   const [status, setStatus] = useState<'open' | 'resolved'>('open');
   const q = useQuery({ queryKey: ['admin', 'errors', status], queryFn: () => api<{ counts: Record<string, number>; reports: Report[] }>(`/api/admin/errors?status=${status}`) });
   const resolve = useAction((id: string) => api<{ message: string }>(`/api/admin/errors/${id}/resolve`, { method: 'POST' }), { invalidate: [['admin']] });
+  const resolveAll = useAction(() => api<{ message: string }>('/api/admin/errors/resolve-all', { method: 'POST' }), {
+    invalidate: [['admin'], ['notifications']],
+    confirm: 'Mark ALL open error reports as resolved? Each person who reported one gets a single "resolved" notice.',
+  });
   return (
     <div>
       <AdminNav />
       <PageHeader title="Error Console" subtitle="Problems users have hit. Read the detail, fix the cause, then mark resolved." />
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         {(['open', 'resolved'] as const).map((s) => (
           <button key={s} type="button" onClick={() => setStatus(s)} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${status === s ? 'bg-amber-600 text-white' : 'bg-white text-slate-700 shadow-sm'}`}>
             {s[0].toUpperCase() + s.slice(1)} ({q.data?.counts[s] ?? 0})
           </button>
         ))}
+        {status === 'open' && (q.data?.counts.open ?? 0) > 1 && (
+          <button type="button" onClick={() => resolveAll.run()} disabled={resolveAll.isPending} className="btn-outline ml-auto">
+            {resolveAll.isPending ? 'Resolving…' : `Resolve all ${q.data!.counts.open}`}
+          </button>
+        )}
       </div>
       {q.isPending ? <Spinner /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.data.reports.length ? (
         <div className="space-y-3">
