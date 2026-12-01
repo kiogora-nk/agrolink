@@ -174,16 +174,8 @@ export const broadcastSchema = z.object({
   message: required(4000, 'Please enter a message.'),
 });
 export const trainingStatusSchema = z.object({ status: z.enum(TRAINING_STATUSES) });
-export const roleSchema = z.object({ role: z.enum(ROLES, { error: 'Invalid role.' }) });
 export const batchSchema = z.object({
   batchNumber: z.preprocess((v) => (typeof v === 'string' ? v.trim().toUpperCase() : ''), z.string().max(20)),
-});
-export const createStaffSchema = z.object({
-  username: required(80, 'Username, email and password are required.'),
-  email,
-  phone: str(20).optional(),
-  password: z.string().min(8, 'Password must be at least 8 characters.').max(200),
-  role: z.enum(['admin', 'chief_admin', 'farmer', 'cashier']).catch('admin'),
 });
 export const testEmailSchema = z.object({ email: z.string().trim().email('Enter an email address to send to.') });
 

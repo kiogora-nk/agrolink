@@ -1,4 +1,4 @@
-export type Role = 'customer' | 'farmer' | 'cashier' | 'admin' | 'chief_admin';
+export type Role = 'customer' | 'farmer' | 'cashier' | 'staff' | 'admin' | 'chief_admin';
 
 export type SessionUser = {
   id: string;
@@ -12,6 +12,8 @@ export type SessionUser = {
   verified: boolean;
   batchNumber: string;
   createdAt: string;
+  /** Permissions from the server (it re-checks every action itself). */
+  permissions: string[];
   can: { admin: boolean; chief: boolean; manageProducts: boolean; pos: boolean; managePos: boolean };
 };
 

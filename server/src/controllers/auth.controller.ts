@@ -6,6 +6,7 @@ import { clearSessionCookie, sessionUser, setSessionCookie } from '../middleware
 import { company } from '../services/company.js';
 import { sendEmail } from '../services/email.js';
 import { notifyAdmins } from '../services/notify.js';
+import { audit } from '../services/rbac.js';
 import { hashPassword, needsRehash, verifyPassword } from '../services/password.js';
 import { resetMatches, signReset, verifyReset } from '../services/tokens.js';
 import { badRequest, conflict, HttpError } from '../utils/http.js';
@@ -52,13 +53,25 @@ export async function login(req: Request, res: Response) {
   const fallback = user ? null : await User.findOne(usernameQuery(id));
   const account = user || fallback;
   const ok = account && !account.system && (await verifyPassword(body.password, account.passwordHash));
-  if (!account || !ok) throw new HttpError(401, 'Invalid username or password.', 'invalid_credentials');
-  if (!account.isActive) throw new HttpError(403, 'Your account has been deactivated.', 'suspended');
+  if (!account || !ok) {
+    // Login history: failed attempts are kept (never the password typed).
+    await audit(req, {
+      action: 'auth.login_failed', category: 'auth', status: 'failure', actor: null,
+      target: account ? { type: 'user', id: account._id, label: account.username } : { type: 'user', label: id.slice(0, 80) },
+      message: account ? 'Wrong password' : 'Unknown username or email',
+    });
+    throw new HttpError(401, 'Invalid username or password.', 'invalid_credentials');
+  }
+  if (!account.isActive) {
+    await audit(req, { action: 'auth.login_blocked', category: 'auth', status: 'failure', actor: account, target: { type: 'user', id: account._id, label: account.username }, message: 'Suspended account' });
+    throw new HttpError(403, 'Your account has been deactivated.', 'suspended');
+  }
   account.lastLogin = new Date();
   // Upgrade old pbkdf2 hashes transparently on a successful login.
   if (needsRehash(account.passwordHash)) account.passwordHash = await hashPassword(body.password);
   await account.save();
   setSessionCookie(res, account);
+  await audit(req, { action: 'auth.login', category: 'auth', actor: account, target: { type: 'user', id: account._id, label: account.username } });
   res.json({ user: sessionUser(account), message: `Welcome, ${account.username}!` });
 }
 
@@ -127,6 +140,7 @@ export async function resetPassword(req: Request, res: Response) {
   user.passwordHash = await hashPassword(body.password);
   user.tokenVersion = (user.tokenVersion ?? 0) + 1; // sign out other sessions
   await user.save();
+  await audit(req, { action: 'auth.password_reset', category: 'auth', actor: user, target: { type: 'user', id: user._id, label: user.username } });
   clearSessionCookie(res);
   res.json({ message: 'Your password has been reset. You can now log in.' });
 }
@@ -161,5 +175,6 @@ export async function changePassword(req: Request, res: Response) {
   user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   await user.save();
   setSessionCookie(res, user); // keep this device signed in, drop the others
+  await audit(req, { action: 'auth.password_change', category: 'auth', target: { type: 'user', id: user._id, label: user.username } });
   res.json({ message: 'Your password has been changed successfully.' });
 }

@@ -26,7 +26,8 @@ export function useAction<TVars = void, TRes extends Msg = Msg>(
       opts.onSuccess?.(res, vars);
     },
     onError: (err) => {
-      if (err.status === 401) qc.invalidateQueries({ queryKey: ['me'] });
+      // Signed out, or access changed (e.g. a permission was revoked): refresh who we are.
+      if (err.status === 401 || err.status === 403) qc.invalidateQueries({ queryKey: ['me'] });
       notify(err.message || 'Something went wrong. Please try again.', 'error');
     },
   });

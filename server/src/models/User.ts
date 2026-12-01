@@ -1,7 +1,8 @@
 import { Schema, model, type InferSchemaType, type HydratedDocument } from 'mongoose';
 import { jsonShape } from './_plugins.js';
 
-export const ROLES = ['customer', 'farmer', 'cashier', 'admin', 'chief_admin'] as const;
+// 'customer' is the buyer role. 'staff' and 'cashier' are operational staff.
+export const ROLES = ['customer', 'farmer', 'cashier', 'staff', 'admin', 'chief_admin'] as const;
 export type Role = (typeof ROLES)[number];
 
 const userSchema = new Schema(
@@ -46,11 +47,8 @@ export type UserAttrs = InferSchemaType<typeof userSchema>;
 export type UserDoc = HydratedDocument<UserAttrs>;
 export const User = model('User', userSchema);
 
-export const isAdmin = (role?: string | null) => role === 'admin' || role === 'chief_admin';
 export const isChief = (role?: string | null) => role === 'chief_admin';
-export const canManageProducts = (role?: string | null) => role === 'farmer' || isAdmin(role);
-export const canUsePos = (role?: string | null) => role === 'cashier' || isAdmin(role);
-export const canManagePos = (role?: string | null) => isAdmin(role);
+// Everything else is decided by permissions: see services/rbac.ts.
 
 /** The public, non-sensitive view of a user embedded in other payloads. */
 export const PUBLIC_USER_FIELDS = 'username verified avatar role batchNumber location';

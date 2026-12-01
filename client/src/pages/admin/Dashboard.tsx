@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { AdminNav } from '../../components/AdminNav';
 import { OrderStatusControl } from '../../components/OrderStatusControl';
 import { ErrorState, Spinner, StatusBadge } from '../../components/ui';
-import { useMe } from '../../hooks/data';
+import { useCan, useMe } from '../../hooks/data';
 import { useAction } from '../../hooks/useAction';
 import { useSeo } from '../../hooks/useSeo';
 import { api } from '../../services/api';
@@ -32,6 +32,7 @@ export function TrainingStatus({ t }: { t: Training }) {
 }
 
 export default function AdminDashboard() {
+  const can = useCan();
   useSeo('Admin Dashboard', { noindex: true });
   const { user } = useMe();
   const q = useQuery({ queryKey: ['admin', 'dashboard'], queryFn: () => api<Data>('/api/admin/dashboard'), refetchInterval: 60_000 });
@@ -70,16 +71,21 @@ export default function AdminDashboard() {
           <div className="card">
             <h2 className="mb-3 text-lg font-bold">Quick Actions</h2>
             <div className="flex flex-wrap gap-2">
-              <Link to="/admin/products/new" className="btn-primary">Add Product</Link>
-              <Link to="/admin/orders" className="btn-outline">Manage Orders</Link>
-              <Link to="/admin/cms" className="btn-outline">Edit Site Content</Link>
-              <Link to="/admin/blog" className="btn-outline">Manage Blog</Link>
-              <Link to="/admin/messages" className="btn-outline">Messages</Link>
-              <Link to="/admin/notify" className="btn-outline">Send Notification</Link>
-              <Link to="/admin/users" className="btn-outline">Users</Link>
-              <Link to="/admin/errors" className="btn-outline">Error Console</Link>
-              <Link to="/admin/reset-requests" className="btn-outline">Reset Requests{q.data.stats.resetRequests ? ` (${q.data.stats.resetRequests})` : ''}</Link>
-              {user?.can.chief && <Link to="/chief-admin/create-admin" className="btn-outline">Create Admin</Link>}
+              {([
+                ['/admin/products/new', 'Add Product', ['products.manage']],
+                ['/admin/orders', 'Manage Orders', ['orders.manage']],
+                ['/admin/cms', 'Edit Site Content', ['content.manage']],
+                ['/admin/blog', 'Manage Blog', ['content.manage']],
+                ['/admin/messages', 'Messages', ['messages.manage']],
+                ['/admin/notify', 'Send Notification', ['notifications.send']],
+                ['/admin/users', 'Users', ['users.read']],
+                ['/admin/users/new', 'Add User', ['users.create', 'admins.create']],
+                ['/admin/errors', 'Error Console', ['errors.manage']],
+                ['/admin/reset-requests', `Reset Requests${q.data.stats.resetRequests ? ` (${q.data.stats.resetRequests})` : ''}`, ['users.reset_password']],
+                ['/admin/audit', 'Audit log', ['audit_logs.read']],
+              ] as Array<[string, string, string[]]>).filter(([, , p]) => can(...p)).map(([to, label], i) => (
+                <Link key={to} to={to} className={i === 0 ? 'btn-primary' : 'btn-outline'}>{label}</Link>
+              ))}
             </div>
           </div>
 

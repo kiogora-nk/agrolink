@@ -247,24 +247,6 @@ export async function updateOrderStatus(req: Request, res: Response) {
 }
 
 // -------------------------------------------------------------------- users
-export async function listUsers(_req: Request, res: Response) {
-  const users = await User.find({}, 'username email phone role verified isActive batchNumber createdAt system location')
-    .sort({ createdAt: -1 }).limit(2000).lean();
-  res.json({
-    users: users.map((u) => ({
-      id: String(u._id), username: u.username, email: u.email, phone: u.phone || '', role: u.role, verified: Boolean(u.verified),
-      isActive: u.isActive !== false, batchNumber: u.batchNumber || '', createdAt: u.createdAt, system: Boolean(u.system),
-      location: u.location || '',
-    })),
-  });
-}
-
-export async function getUser(req: Request, res: Response) {
-  const u = await User.findById(objectId(req.params.id), 'username email phone role').lean();
-  if (!u) throw notFound('User not found.');
-  res.json({ user: { id: String(u._id), username: u.username, email: u.email, phone: u.phone || '', role: u.role } });
-}
-
 export async function messageUser(req: Request, res: Response) {
   const body = v.userMessageSchema.parse(req.body);
   const user = await User.findById(objectId(req.params.id), 'username email phone').lean();
@@ -280,17 +262,6 @@ export async function messageUser(req: Request, res: Response) {
     whatsapp,
     emailed,
   });
-}
-
-export async function toggleSuspend(req: Request, res: Response) {
-  const user = await User.findById(objectId(req.params.id));
-  if (!user) throw notFound('User not found.');
-  if (isChief(user.role)) throw badRequest('You cannot suspend a chief admin.');
-  if (String(user._id) === String(req.user!._id)) throw badRequest('You cannot suspend yourself.');
-  user.isActive = !user.isActive;
-  user.tokenVersion = (user.tokenVersion ?? 0) + 1; // sign them out everywhere
-  await user.save();
-  res.json({ message: `User ${user.isActive ? 'unsuspended' : 'suspended'}.`, isActive: user.isActive });
 }
 
 export async function broadcastTargets(_req: Request, res: Response) {

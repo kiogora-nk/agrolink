@@ -58,6 +58,12 @@ export function useMe() {
   return { user: q.data?.user ?? null, loading: q.isPending, error: q.error };
 }
 
+/** Does the signed-in user hold ANY of these permissions? (Interface only: the API decides.) */
+export function useCan() {
+  const { user } = useMe();
+  return (...perms: string[]) => Boolean(user && perms.some((p) => user.permissions?.includes(p)));
+}
+
 export function useSetMe() {
   const qc = useQueryClient();
   return (user: SessionUser | null) => {

@@ -46,20 +46,6 @@ export async function dashboard(_req: Request, res: Response) {
   });
 }
 
-export async function setRole(req: Request, res: Response) {
-  const { role } = v.roleSchema.parse(req.body);
-  const user = await findUser(req.params.id);
-  if (String(user._id) === String(req.user!._id) && role !== 'chief_admin') {
-    throw badRequest('You cannot remove your own chief admin role.');
-  }
-  user.role = role;
-  // Batch numbers belong to chief admins only.
-  if (role !== 'chief_admin') user.batchNumber = undefined;
-  user.tokenVersion = (user.tokenVersion ?? 0) + 1;
-  await user.save();
-  res.json({ message: `${user.username} is now ${role}.` });
-}
-
 export async function toggleVerified(req: Request, res: Response) {
   const user = await findUser(req.params.id);
   user.verified = !user.verified;
@@ -103,32 +89,6 @@ export async function setBatchNumber(req: Request, res: Response) {
     return res.json({ message: `${user.username} was granted batch number ${batchNumber}.` });
   }
   res.json({ message: `Batch number removed from ${user.username}.` });
-}
-
-export async function createStaff(req: Request, res: Response) {
-  const body = v.createStaffSchema.parse(req.body);
-  const [byName, byEmail] = await Promise.all([
-    User.exists({ username: new RegExp(`^${escapeRegex(body.username)}$`, 'i') }),
-    User.exists({ email: body.email }),
-  ]);
-  if (byName) throw conflict('Username already exists.');
-  if (byEmail) throw conflict('Email already exists.');
-  await User.create({
-    username: body.username,
-    email: body.email,
-    phone: body.phone,
-    role: body.role,
-    verified: true,
-    passwordHash: await hashPassword(body.password),
-  });
-  const label = body.role.replace('_', ' ');
-  const name = company().name;
-  void sendEmail({
-    subject: `You are now a ${label} on ${name}`,
-    to: body.email,
-    text: `Hi ${body.username},\n\nA ${label} account has been created for you on ${name}.\n\nUsername: ${body.username}\nSign in at ${publicBaseUrl()}/login\n\nPlease change your password after your first login.`,
-  });
-  res.status(201).json({ message: `${label.replace(/\b\w/g, (c) => c.toUpperCase())} account "${body.username}" created.` });
 }
 
 export function emailStatus(_req: Request, res: Response) {

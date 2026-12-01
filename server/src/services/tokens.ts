@@ -29,9 +29,10 @@ export function verifySession(token: string): SessionClaims | null {
 const fingerprint = (passwordHash?: string | null) =>
   crypto.createHash('sha256').update(String(passwordHash || '')).digest('base64url').slice(0, 16);
 
-export function signReset(userId: string, passwordHash?: string | null): string {
+/** One-use link (dies once the password changes). Invitations live longer. */
+export function signReset(userId: string, passwordHash?: string | null, maxAgeSeconds = RESET_MAX_AGE_SECONDS): string {
   return jwt.sign({ sub: userId, fp: fingerprint(passwordHash), typ: 'reset' } satisfies ResetClaims, env.JWT_SECRET, {
-    expiresIn: RESET_MAX_AGE_SECONDS,
+    expiresIn: maxAgeSeconds,
     algorithm: 'HS256',
   });
 }

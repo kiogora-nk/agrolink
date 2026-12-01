@@ -4,7 +4,7 @@ import { logger } from '../config/logger.js';
 import { ErrorReport, Notification, Review, TrainingSession } from '../models/misc.js';
 import { Order } from '../models/Order.js';
 import { Product } from '../models/Product.js';
-import { isAdmin } from '../models/User.js';
+import { hasPermission } from '../services/rbac.js';
 import { sessionUser } from '../middleware/auth.js';
 import { company } from '../services/company.js';
 import { nextNum } from '../services/counters.js';
@@ -64,7 +64,7 @@ async function loadOwnOrder(req: Request) {
   const order = await Order.findOne({ num }).populate('user', 'username email phone location').lean();
   if (!order) throw notFound('That order was not found.');
   const ownerId = String((order.user as { _id?: unknown })?._id ?? order.user);
-  if (ownerId !== String(req.user!._id) && !isAdmin(req.user!.role)) throw forbidden('Unauthorized.');
+  if (ownerId !== String(req.user!._id) && !hasPermission(req.user, 'orders.manage')) throw forbidden('Unauthorized.');
   return order;
 }
 
@@ -228,7 +228,7 @@ async function notifyNewOrder(num: number) {
 
 /** Farmers submit for review; admins publish immediately. */
 export async function submitProduct(req: Request, res: Response) {
-  const admin = isAdmin(req.user!.role);
+  const admin = hasPermission(req.user, 'products.manage');
   const body = v.productFormSchema.parse(req.body);
   const product = new Product({ farmer: req.user!._id, status: admin ? 'approved' : 'pending' });
   await applyProductForm(product, body, req.file, admin);

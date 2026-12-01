@@ -1,99 +1,125 @@
-import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { AdminNav } from '../../components/AdminNav';
-import { Empty, ErrorState, PageHeader, Spinner, VerifiedBadge } from '../../components/ui';
+import { Empty, ErrorState, PageHeader, Pagination, Spinner, VerifiedBadge } from '../../components/ui';
 import { useMe } from '../../hooks/data';
-import { useAction } from '../../hooks/useAction';
 import { useSeo } from '../../hooks/useSeo';
 import { api } from '../../services/api';
+import type { Role } from '../../types';
 import { date } from '../../utils/format';
+import { creatableRoles, ROLE_LABEL, ROLE_ORDER, ROLE_TONE } from '../../utils/roles';
 
-type AdminUser = {
-  id: string; username: string; email: string; phone: string; role: string; verified: boolean;
-  isActive: boolean; batchNumber: string; createdAt: string; system: boolean; location: string;
+export type AdminUser = {
+  id: string; username: string; email: string; phone: string; role: Role; roleLabel: string; verified: boolean;
+  isActive: boolean; batchNumber: string; createdAt: string; lastLogin: string | null; location: string; bio: string;
 };
-const ROLES = ['customer', 'farmer', 'cashier', 'admin', 'chief_admin'];
-const inv = { invalidate: [['admin', 'users']] };
+type ListData = {
+  users: AdminUser[]; page: number; pages: number; total: number;
+  stats: { total: number; admins: number; active: number; suspended: number };
+  recent: Array<{ id: string; username: string; role: Role; createdAt: string }>;
+};
 
-function UserCard({ u, chief, me }: { u: AdminUser; chief: boolean; me: string }) {
-  const [role, setRole] = useState(u.role);
-  const [batch, setBatch] = useState(u.batchNumber);
-  const setRoleA = useAction(() => api<{ message: string }>(`/api/chief/users/${u.id}/role`, { body: { role } }), inv);
-  const verify = useAction(() => api<{ message: string }>(`/api/chief/users/${u.id}/verify`, { method: 'POST' }), inv);
-  const batchA = useAction(() => api<{ message: string }>(`/api/chief/users/${u.id}/batch-number`, { body: { batchNumber: batch } }), inv);
-  const suspend = useAction(() => api<{ message: string }>(`/api/admin/users/${u.id}/suspend`, { method: 'POST' }), {
-    ...inv,
-    confirm: u.isActive ? `Suspend ${u.username}? They will be signed out and unable to log in.` : undefined,
-  });
-  return (
-    <div className="card p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-semibold">
-            <Link to={`/u/${encodeURIComponent(u.username)}`} className="hover:text-amber-700">{u.username}</Link> <VerifiedBadge user={u} />
-            {u.system && <span className="ml-2 rounded bg-slate-100 px-1.5 text-xs text-slate-500">starter reviewer</span>}
-          </p>
-          <p className="break-all text-sm text-slate-600">{u.email}{u.phone && ` · ${u.phone}`}</p>
-          <p className="text-xs text-slate-500">
-            <span className="capitalize">{u.role.replace('_', ' ')}</span> · Joined {date(u.createdAt)}
-            {u.batchNumber && ` · Batch ${u.batchNumber}`}
-          </p>
-        </div>
-        <span className={`rounded px-2 py-1 text-xs font-semibold ${u.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{u.isActive ? 'Active' : 'Suspended'}</span>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {chief && (
-          <form onSubmit={(e) => { e.preventDefault(); setRoleA.run(); }} className="flex items-center gap-1">
-            <label htmlFor={`role-${u.id}`} className="sr-only">Role</label>
-            <select id={`role-${u.id}`} value={role} onChange={(e) => setRole(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-sm">
-              {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-            </select>
-            <button type="submit" disabled={setRoleA.isPending || role === u.role} className="btn-dark px-3 py-1.5">Set role</button>
-          </form>
-        )}
-        {chief && (
-          <button type="button" disabled={verify.isPending} onClick={() => verify.run()} className="btn-outline px-3 py-1.5">{u.verified ? 'Unverify' : 'Verify'}</button>
-        )}
-        {chief && u.role === 'chief_admin' && (
-          <form onSubmit={(e) => { e.preventDefault(); batchA.run(); }} className="flex items-center gap-1">
-            <input value={batch} onChange={(e) => setBatch(e.target.value)} maxLength={20} placeholder="None" aria-label="Batch number" className="w-28 rounded border border-slate-300 px-2 py-1.5 text-sm uppercase" />
-            <button type="submit" disabled={batchA.isPending || batch === u.batchNumber} className="btn-outline px-3 py-1.5">{u.batchNumber ? 'Update' : 'Grant'}</button>
-          </form>
-        )}
-        <Link to={`/admin/users/${u.id}/message`} className="btn-outline px-3 py-1.5">Message</Link>
-        {u.role !== 'chief_admin' && u.id !== me && (
-          <button type="button" disabled={suspend.isPending} onClick={() => suspend.run()} className={u.isActive ? 'btn-danger px-3 py-1.5' : 'btn bg-green-600 px-3 py-1.5 text-white'}>
-            {u.isActive ? 'Suspend' : 'Activate'}
-          </button>
-        )}
-      </div>
-    </div>
-  );
+export function RoleBadge({ role }: { role: Role }) {
+  return <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${ROLE_TONE[role] || 'bg-slate-100'}`}>{ROLE_LABEL[role] || role}</span>;
+}
+export function StatusPill({ active }: { active: boolean }) {
+  return <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{active ? 'Active' : 'Suspended'}</span>;
 }
 
 export default function AdminUsers() {
-  useSeo('Manage Users', { noindex: true });
+  useSeo('Users', { noindex: true });
   const { user } = useMe();
-  const chief = Boolean(user?.can.chief);
-  const [search, setSearch] = useState('');
-  const q = useQuery({ queryKey: ['admin', 'users'], queryFn: () => api<{ users: AdminUser[] }>('/api/admin/users') });
-  const s = search.trim().toLowerCase();
-  const list = (q.data?.users ?? []).filter((u) => !s || `${u.username} ${u.email} ${u.phone} ${u.role}`.toLowerCase().includes(s));
+  const [params, setParams] = useSearchParams();
+  const f = { q: params.get('q') || '', role: params.get('role') || 'all', status: params.get('status') || 'all', page: Number(params.get('page')) || 1 };
+  const [term, setTerm] = useState(f.q);
+  const set = (patch: Partial<typeof f>) => {
+    const next = { ...f, page: 1, ...patch };
+    const p = new URLSearchParams();
+    if (next.q) p.set('q', next.q);
+    if (next.role !== 'all') p.set('role', next.role);
+    if (next.status !== 'all') p.set('status', next.status);
+    if (next.page > 1) p.set('page', String(next.page));
+    setParams(p, { replace: true });
+  };
+  const qs = new URLSearchParams({ q: f.q, role: f.role, status: f.status, page: String(f.page) });
+  const q = useQuery({ queryKey: ['admin', 'users', f], queryFn: () => api<ListData>(`/api/admin/users?${qs}`), placeholderData: keepPreviousData });
+  const canAdd = creatableRoles(user).length > 0;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    set({ q: term.trim() });
+  };
+  const d = q.data;
+
   return (
     <div>
       <AdminNav />
-      <PageHeader
-        title="Manage Users"
-        subtitle={`Suspend accounts${chief ? ', assign roles, verify members and grant batch numbers' : ''}.`}
-        actions={chief && <Link to="/chief-admin/create-admin" className="btn-primary">+ Create Admin</Link>}
-      />
-      <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter by name, email, phone or role..." aria-label="Filter users" className="input mb-4 mt-0" />
-      {q.isPending ? <Spinner /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : list.length ? (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {list.map((u) => <UserCard key={`${u.id}-${u.role}-${u.batchNumber}-${u.verified}-${u.isActive}`} u={u} chief={chief} me={user?.id ?? ''} />)}
+      <PageHeader title="Users" subtitle="Everyone registered on the site, and the people who run it." actions={canAdd && <Link to="/admin/users/new" className="btn-primary">+ Add user</Link>} />
+
+      {d && (
+        <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+          {([['Registered users', d.stats.total, 'all', 'all'], ['Administrators', d.stats.admins, 'staff_all', 'all'], ['Active', d.stats.active, 'all', 'active'], ['Suspended', d.stats.suspended, 'all', 'suspended']] as const).map(([label, n, role, status]) => (
+            <button key={label} type="button" onClick={() => set({ role, status, q: '' })} className="card p-4 text-left hover:ring-2 hover:ring-amber-300">
+              <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
+              <p className="text-2xl font-bold tabular-nums">{n}</p>
+            </button>
+          ))}
         </div>
-      ) : <Empty>No users found.</Empty>}
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-[1fr_16rem]">
+        <section aria-label="User list">
+          <form onSubmit={submit} className="mb-3 flex flex-wrap gap-2" role="search">
+            <div className="flex w-full gap-2 sm:w-auto sm:flex-1">
+              <input type="search" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Name, email or phone" aria-label="Search users" className="input mt-0 min-w-0 flex-1" />
+              <button type="submit" className="btn-dark">Search</button>
+            </div>
+            <select aria-label="Role" value={f.role} onChange={(e) => set({ role: e.target.value })} className="input mt-0 w-auto">
+              <option value="all">All roles</option>
+              <option value="staff_all">All staff &amp; admins</option>
+              {ROLE_ORDER.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+            </select>
+            <select aria-label="Status" value={f.status} onChange={(e) => set({ status: e.target.value })} className="input mt-0 w-auto">
+              <option value="all">Any status</option>
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+            </select>
+          </form>
+          {q.isPending ? <Spinner /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : d!.users.length ? (
+            <>
+              <p className="mb-2 text-sm text-slate-600">{d!.total} user{d!.total === 1 ? '' : 's'}</p>
+              <ul className="space-y-2">
+                {d!.users.map((u) => (
+                  <li key={u.id}>
+                    <Link to={`/admin/users/${u.id}`} className="card flex flex-wrap items-center justify-between gap-2 p-4 hover:ring-2 hover:ring-amber-300">
+                      <div className="min-w-0">
+                        <p className="font-semibold">{u.username} <VerifiedBadge user={u} /></p>
+                        <p className="break-all text-sm text-slate-600">{u.email}{u.phone && ` · ${u.phone}`}</p>
+                        <p className="text-xs text-slate-500">Joined {date(u.createdAt)}{u.lastLogin ? ` · Last sign-in ${date(u.lastLogin)}` : ' · Never signed in'}</p>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5"><RoleBadge role={u.role} /><StatusPill active={u.isActive} /></div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <Pagination page={d!.page} pages={d!.pages} onPage={(page) => set({ page })} />
+            </>
+          ) : <Empty>No users match.</Empty>}
+        </section>
+        {d && d.recent.length > 0 && (
+          <aside className="card h-fit" aria-labelledby="recentH">
+            <h2 id="recentH" className="font-bold">Recently registered</h2>
+            <ul className="mt-2 divide-y text-sm">
+              {d.recent.map((r) => (
+                <li key={r.id} className="py-2">
+                  <Link to={`/admin/users/${r.id}`} className="font-semibold hover:text-amber-700">{r.username}</Link>
+                  <p className="text-xs text-slate-500">{ROLE_LABEL[r.role]} · {date(r.createdAt)}</p>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        )}
+      </div>
     </div>
   );
 }

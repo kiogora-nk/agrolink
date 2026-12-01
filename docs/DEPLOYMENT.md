@@ -61,7 +61,7 @@ The old Flask service on Render can stay up until DNS is switched; it is not use
 Follow `docs/MIGRATION.md` §3 once Neon is reachable. Until then the new database
 holds only the seed data. On the first boot of an empty database the log prints the
 generated chief-admin password (user `admin`). Change it after logging in, or run
-`npx tsx scripts/create-admin.ts <user> <email> <password>` with `MONGODB_URI` set.
+`npm --prefix server run init-chief -- <user> <email>` (only when no active chief admin exists; see docs/RBAC.md).
 
 ## 8. Monthly reports
 GitHub → repo Settings → Secrets → Actions: `API_URL=https://biofarmfruits.co.ke`,

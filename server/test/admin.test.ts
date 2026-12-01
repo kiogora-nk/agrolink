@@ -66,7 +66,7 @@ describe('admin workflows', () => {
     const { a } = await loggedIn('admin');
     const { user: victim, username, password } = await makeUser();
     const { user: chief } = await makeUser('chief_admin');
-    expect((await a.post(`/api/admin/users/${chief._id}/suspend`)).status).toBe(400);
+    expect((await a.post(`/api/admin/users/${chief._id}/suspend`)).status).toBe(403); // only a chief may touch a chief
     expect((await a.post(`/api/admin/users/${victim._id}/suspend`)).body.isActive).toBe(false);
     expect((await agent().post('/api/auth/login').send({ username, password })).status).toBe(403);
     const msg = await a.post(`/api/admin/users/${victim._id}/message`).send({ message: 'Hello', sendWhatsapp: true });
@@ -119,9 +119,10 @@ describe('chief admin', () => {
   it('manages roles, verification and unique batch numbers', async () => {
     const { a, user: me } = await loggedIn('chief_admin');
     const { user: target } = await makeUser();
-    expect((await a.post(`/api/chief/users/${me._id}/role`).send({ role: 'admin' })).status).toBe(400);
+    expect((await a.post(`/api/chief/users/${me._id}/role`).send({ role: 'admin', confirmPassword: 'Password#123' })).status).toBe(403); // never your own access
     expect((await a.post(`/api/chief/users/${target._id}/batch-number`).send({ batchNumber: 'b-001' })).status).toBe(400);
-    expect((await a.post(`/api/chief/users/${target._id}/role`).send({ role: 'chief_admin' })).status).toBe(200);
+    expect((await a.post(`/api/chief/users/${target._id}/role`).send({ role: 'chief_admin' })).status).toBe(403); // needs the password again
+    expect((await a.post(`/api/chief/users/${target._id}/role`).send({ role: 'chief_admin', confirmPassword: 'Password#123' })).status).toBe(200);
     expect((await a.post(`/api/chief/users/${target._id}/batch-number`).send({ batchNumber: 'b-001' })).status).toBe(200);
     expect((await User.findById(target._id).lean())!.batchNumber).toBe('B-001');
     expect((await a.post(`/api/chief/users/${me._id}/batch-number`).send({ batchNumber: 'B-001' })).status).toBe(409);

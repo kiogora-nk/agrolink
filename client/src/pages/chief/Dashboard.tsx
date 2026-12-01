@@ -42,11 +42,13 @@ export default function ChiefDashboard() {
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="card">
-          <h2 className="text-lg font-bold">People</h2>
-          <p className="mt-1 text-sm text-slate-600">Verify members, promote someone to chief admin, and — once they've proven themselves through usage of the system — grant them an official batch number.</p>
+          <h2 className="text-lg font-bold">People &amp; access</h2>
+          <p className="mt-1 text-sm text-slate-600">Add and manage accounts, appoint admins, decide what each role may do, and see who did what. Verify members and grant batch numbers from a user's page.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Link to="/admin/users" className="btn-primary">Manage users, roles &amp; batch numbers</Link>
-            <Link to="/chief-admin/create-admin" className="btn-outline">Create admin account</Link>
+            <Link to="/admin/users" className="btn-primary">Users</Link>
+            <Link to="/admin/users/new?role=admin" className="btn-outline">Add admin</Link>
+            <Link to="/chief-admin/roles" className="btn-outline">Roles &amp; permissions</Link>
+            <Link to="/admin/audit" className="btn-outline">Audit log &amp; sign-ins</Link>
           </div>
         </div>
         <div className="card">

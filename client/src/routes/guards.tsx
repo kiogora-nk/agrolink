@@ -18,6 +18,8 @@ export function Guard({ children, check, deny = 'You do not have permission to v
   return <>{children}</>;
 }
 
+/** Page needs ANY ONE of these permissions. */
+export const perm = (...perms: string[]): Check => (u) => perms.some((p) => u.permissions?.includes(p));
 export const isAdmin: Check = (u) => u.can.admin;
 export const isChief: Check = (u) => u.can.chief;
 export const canPos: Check = (u) => u.can.pos;

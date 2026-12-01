@@ -89,7 +89,7 @@ Legend: ✅ ported and covered by an automated test (API integration test and/or
 - **Templates with no route were not ported** (chat, cart, marketplace, inquiries, about, terms, subscribe, search_results, seller_orders, edit_profile, user_detail, product_detail_backup). No live page used them.
 - **The "block right-click / copy / F12" script was dropped.** It stopped customers copying order numbers and M-Pesa codes, and it cannot stop anyone determined. It is easy to re-add if you want it.
 - **Passwords:** new accounts and password changes need 8+ characters (was: no minimum / 6). Existing passwords keep working: old Werkzeug hashes (scrypt and pbkdf2) are verified as-is.
-- **No default `admin / Admin@2025` account.** The Flask app re-created it on every boot if it was missing. Now it is seeded only into an empty database, with a random password printed to the log (or `SEED_ADMIN_PASSWORD`). `server/scripts/create-admin.ts` creates or resets a chief admin.
+- **No default `admin / Admin@2025` account.** The Flask app re-created it on every boot if it was missing. Now it is seeded only into an empty database, with a random password printed to the log (or `SEED_ADMIN_PASSWORD`). `server/scripts/init-chief.ts` sets up the first chief admin (see docs/RBAC.md).
 - **Deleting a product no longer breaks its orders.** Orders and sales keep a name and price snapshot.
 - **Product images pasted as `http://` are upgraded to `https://`**, so browsers don't block them as mixed content.
 

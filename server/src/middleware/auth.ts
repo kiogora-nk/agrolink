@@ -1,7 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
 import { isValidObjectId } from 'mongoose';
 import { env, isProd } from '../config/env.js';
-import { User, isAdmin, isChief, canManageProducts, canUsePos, canManagePos, type UserDoc } from '../models/User.js';
+import { User, isChief, type UserDoc } from '../models/User.js';
+import { hasPermission, isStaffArea, loadRolePermissions, permissionsOf } from '../services/rbac.js';
 import { SESSION_COOKIE, SESSION_DAYS, signSession, verifySession } from '../services/tokens.js';
 import { forbidden, unauthorized } from '../utils/http.js';
 
@@ -50,6 +51,7 @@ export async function loadUser(req: Request, res: Response, next: NextFunction) 
       return next();
     }
     req.user = user;
+    await loadRolePermissions(); // keeps permission checks current (15 s cache)
     next();
   } catch (err) {
     next(err);
@@ -61,18 +63,12 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction) {
   next();
 }
 
-const gate =
-  (check: (role?: string | null) => boolean, message: string) => (req: Request, _res: Response, next: NextFunction) => {
-    if (!req.user) return next(unauthorized());
-    if (!check(req.user.role)) return next(forbidden(message));
-    next();
-  };
-
-export const requireAdmin = gate(isAdmin, 'Admin access required.');
-export const requireChief = gate(isChief, 'Chief admin access required.');
-export const requireProductManager = gate(canManageProducts, 'You do not have permission to manage products.');
-export const requirePos = gate(canUsePos, 'Point-of-sale access required.');
-export const requirePosManager = gate(canManagePos, 'Administrator access required for that action.');
+/** Farmers list their own produce; staff with products.manage list for the shop. */
+export function requireProductManager(req: Request, _res: Response, next: NextFunction) {
+  if (!req.user) return next(unauthorized());
+  if (req.user.role === 'farmer' || hasPermission(req.user, 'products.manage')) return next();
+  next(forbidden('You do not have permission to manage products.'));
+}
 
 /** The shape of the signed-in user the client receives. */
 export function sessionUser(user: UserDoc | null | undefined) {
@@ -90,12 +86,14 @@ export function sessionUser(user: UserDoc | null | undefined) {
     verified: Boolean(user.verified),
     batchNumber: user.batchNumber || '',
     createdAt: user.get('createdAt'),
+    // What the interface may show. The API checks every action again itself.
+    permissions: permissionsOf(role),
     can: {
-      admin: isAdmin(role),
+      admin: isStaffArea(role),
       chief: isChief(role),
-      manageProducts: canManageProducts(role),
-      pos: canUsePos(role),
-      managePos: canManagePos(role),
+      manageProducts: role === 'farmer' || hasPermission(user, 'products.manage'),
+      pos: hasPermission(user, 'pos.use'),
+      managePos: hasPermission(user, 'pos.manage'),
     },
   };
 }

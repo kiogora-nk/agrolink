@@ -1,10 +1,10 @@
 import { lazy, type ComponentType, type ReactNode } from 'react';
-import { createBrowserRouter, isRouteErrorResponse, useRouteError } from 'react-router';
+import { createBrowserRouter, isRouteErrorResponse, Navigate, useRouteError } from 'react-router';
 import { ErrorState } from '../components/ui';
 import { MainLayout } from '../layouts/MainLayout';
 import Home from '../pages/Home';
 import { ApiError, api } from '../services/api';
-import { canManagePos, canManageProducts, canPos, Guard, isAdmin, isChief } from './guards';
+import { canManagePos, canManageProducts, canPos, Guard, isAdmin, isChief, perm } from './guards';
 
 /**
  * Lazy routes: the homepage ships in the main bundle; every other page is its
@@ -65,6 +65,9 @@ const P = {
   AdminProductForm: page(() => import('../pages/admin/ProductForm')),
   AdminOrders: page(() => import('../pages/admin/Orders')),
   AdminUsers: page(() => import('../pages/admin/Users')),
+  AdminUserNew: page(() => import('../pages/admin/UserNew')),
+  AdminUserDetail: page(() => import('../pages/admin/UserDetail')),
+  AdminAudit: page(() => import('../pages/admin/Audit')),
   AdminMessageUser: page(() => import('../pages/admin/MessageUser')),
   AdminNotify: page(() => import('../pages/admin/Notify')),
   AdminResets: page(() => import('../pages/admin/ResetRequests')),
@@ -74,9 +77,9 @@ const P = {
   AdminBlog: page(() => import('../pages/admin/BlogList')),
   AdminBlogForm: page(() => import('../pages/admin/BlogForm')),
   ChiefDashboard: page(() => import('../pages/chief/Dashboard')),
-  ChiefCreateAdmin: page(() => import('../pages/chief/CreateAdmin')),
   ChiefTestEmail: page(() => import('../pages/chief/TestEmail')),
   ChiefSubscriptions: page(() => import('../pages/chief/Subscriptions')),
+  ChiefRoles: page(() => import('../pages/chief/Roles')),
   Pos: page(() => import('../pages/pos/Till')),
   PosSales: page(() => import('../pages/pos/Sales')),
   PosReceipt: page(() => import('../pages/pos/Receipt')),
@@ -142,27 +145,31 @@ export const router = createBrowserRouter([
       { path: '/upload-product', element: g(<P.UploadProduct />, canManageProducts, 'You do not have permission to manage products.') },
 
       { path: '/admin', element: g(<P.AdminDashboard />, isAdmin, 'Admin access required.') },
-      { path: '/admin/messages', element: g(<P.AdminMessages />, isAdmin) },
-      { path: '/admin/messages/:id', element: g(<P.AdminReply />, isAdmin) },
-      { path: '/admin/products', element: g(<P.AdminProducts />, isAdmin) },
-      { path: '/admin/products/new', element: g(<P.AdminProductForm />, isAdmin) },
-      { path: '/admin/products/:id/edit', element: g(<P.AdminProductForm />, isAdmin) },
-      { path: '/admin/orders', element: g(<P.AdminOrders />, isAdmin) },
-      { path: '/admin/users', element: g(<P.AdminUsers />, isAdmin) },
-      { path: '/admin/users/:id/message', element: g(<P.AdminMessageUser />, isAdmin) },
-      { path: '/admin/notify', element: g(<P.AdminNotify />, isAdmin) },
-      { path: '/admin/reset-requests', element: g(<P.AdminResets />, isAdmin) },
-      { path: '/admin/errors', element: g(<P.AdminErrors />, isAdmin) },
-      { path: '/admin/training', element: g(<P.AdminTraining />, isAdmin) },
-      { path: '/admin/cms', element: g(<P.AdminCms />, isAdmin) },
-      { path: '/admin/blog', element: g(<P.AdminBlog />, isAdmin) },
-      { path: '/admin/blog/new', element: g(<P.AdminBlogForm />, isAdmin) },
-      { path: '/admin/blog/:id/edit', element: g(<P.AdminBlogForm />, isAdmin) },
+      { path: '/admin/messages', element: g(<P.AdminMessages />, perm('messages.manage')) },
+      { path: '/admin/messages/:id', element: g(<P.AdminReply />, perm('messages.manage')) },
+      { path: '/admin/products', element: g(<P.AdminProducts />, perm('products.manage')) },
+      { path: '/admin/products/new', element: g(<P.AdminProductForm />, perm('products.manage')) },
+      { path: '/admin/products/:id/edit', element: g(<P.AdminProductForm />, perm('products.manage')) },
+      { path: '/admin/orders', element: g(<P.AdminOrders />, perm('orders.manage')) },
+      { path: '/admin/users', element: g(<P.AdminUsers />, perm('users.read')) },
+      { path: '/admin/users/new', element: g(<P.AdminUserNew />, perm('users.create', 'admins.create')) },
+      { path: '/admin/users/:id', element: g(<P.AdminUserDetail />, perm('users.read')) },
+      { path: '/admin/audit', element: g(<P.AdminAudit />, perm('audit_logs.read')) },
+      { path: '/admin/users/:id/message', element: g(<P.AdminMessageUser />, perm('notifications.send')) },
+      { path: '/admin/notify', element: g(<P.AdminNotify />, perm('notifications.send')) },
+      { path: '/admin/reset-requests', element: g(<P.AdminResets />, perm('users.reset_password')) },
+      { path: '/admin/errors', element: g(<P.AdminErrors />, perm('errors.manage')) },
+      { path: '/admin/training', element: g(<P.AdminTraining />, perm('training.manage')) },
+      { path: '/admin/cms', element: g(<P.AdminCms />, perm('content.manage')) },
+      { path: '/admin/blog', element: g(<P.AdminBlog />, perm('content.manage')) },
+      { path: '/admin/blog/new', element: g(<P.AdminBlogForm />, perm('content.manage')) },
+      { path: '/admin/blog/:id/edit', element: g(<P.AdminBlogForm />, perm('content.manage')) },
 
       { path: '/chief-admin', element: g(<P.ChiefDashboard />, isChief, 'Chief admin access required.') },
-      { path: '/chief-admin/create-admin', element: g(<P.ChiefCreateAdmin />, isChief, 'Chief admin access required.') },
-      { path: '/chief-admin/test-email', element: g(<P.ChiefTestEmail />, isChief, 'Chief admin access required.') },
-      { path: '/chief-admin/subscriptions', element: g(<P.ChiefSubscriptions />, isChief, 'Chief admin access required.') },
+      { path: '/chief-admin/create-admin', element: <Navigate to="/admin/users/new?role=admin" replace /> },
+      { path: '/chief-admin/roles', element: g(<P.ChiefRoles />, isChief, 'Chief admin access required.') },
+      { path: '/chief-admin/test-email', element: g(<P.ChiefTestEmail />, perm('settings.manage')) },
+      { path: '/chief-admin/subscriptions', element: g(<P.ChiefSubscriptions />, perm('subscriptions.manage')) },
 
       { path: '/pos', element: g(<P.Pos />, canPos, 'Point-of-sale access required.') },
       { path: '/pos/sales', element: g(<P.PosSales />, canPos, 'Point-of-sale access required.') },

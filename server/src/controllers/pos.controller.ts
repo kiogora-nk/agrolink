@@ -3,7 +3,7 @@ import type { ClientSession, Types } from 'mongoose';
 import { logger } from '../config/logger.js';
 import { Product } from '../models/Product.js';
 import { POS_PENDING_METHODS, Sale, StockMovement } from '../models/Sale.js';
-import { canManagePos } from '../models/User.js';
+import { hasPermission } from '../services/rbac.js';
 import { company } from '../services/company.js';
 import { nextNum } from '../services/counters.js';
 import { withTxn } from '../services/txn.js';
@@ -173,7 +173,7 @@ export async function checkout(req: Request, res: Response) {
 
 export async function listSales(req: Request, res: Response) {
   const { page } = v.posSalesQuery.parse(req.query);
-  const all = canManagePos(req.user!.role);
+  const all = hasPermission(req.user, 'pos.manage');
   const filter = all ? {} : { cashier: req.user!._id };
   const [sales, total] = await Promise.all([
     Sale.find(filter).sort({ createdAt: -1, num: -1 }).skip((page - 1) * SALES_PER_PAGE).limit(SALES_PER_PAGE).populate('cashier', 'username').lean(),
@@ -194,7 +194,7 @@ async function loadSale(req: Request) {
 export async function getSale(req: Request, res: Response) {
   const sale = await loadSale(req);
   const cashierId = String((sale.cashier as unknown as { _id: unknown })?._id ?? sale.cashier);
-  if (!canManagePos(req.user!.role) && cashierId !== String(req.user!._id)) throw forbidden('You can only view your own sales.');
+  if (!hasPermission(req.user, 'pos.manage') && cashierId !== String(req.user!._id)) throw forbidden('You can only view your own sales.');
   const c = company();
   res.json({ sale: saleOut(sale.toObject()), company: { name: c.name, address: c.address, phone: c.phone, email: c.email } });
 }

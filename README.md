@@ -48,7 +48,7 @@ Free tier, domain is the only cost: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 |---|---|
 | `npx tsx scripts/migrate-from-sql.ts --source postgres [--apply]` | Copy the old Flask database (read-only) into MongoDB, with backup + verification |
 | `node scripts/try-migration.mjs <file.db>` | Rehearse the migration on a SQLite file against a throwaway database |
-| `npx tsx scripts/create-admin.ts <user> <email> <password>` | Create or reset a chief admin |
+| `npm --prefix server run init-chief -- <user> <email>` | One-time chief admin setup (refuses if one exists; see docs/RBAC.md) |
 | `node scripts/dev-db.mjs` | Local MongoDB for development |
 
 ## Health checks
