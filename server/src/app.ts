@@ -12,23 +12,40 @@ import { errorHandler, notFoundHandler } from './middleware/errors.js';
 import { csrfGuard, globalLimiter } from './middleware/security.js';
 import { configScript, serveUpload } from './controllers/public.controller.js';
 import { api } from './routes/index.js';
+import { productListPayload } from './controllers/public.controller.js';
 import { productPublic } from './services/productPage.js';
-import { headFor, isNoindexPath, isPrivatePath, renderHead, robotsTxt, sitemapXml } from './services/seo.js';
+import { headFor, isNoindexPath, isPrivatePath, picturePreload, preloadTag, renderHead, robotsTxt, sitemapXml } from './services/seo.js';
+
+const embed = (key: unknown[], data: unknown) =>
+  `<script type="application/json" id="bf-data">${JSON.stringify({ key, data })
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')}</script>`;
+
+// Must match the sizes on the shop's product cards (client/src/pages/Products.tsx).
+const LIST_CARD_SIZES = '(min-width: 1280px) 23vw, (min-width: 640px) 46vw, 92vw';
 
 /**
  * The data a page would fetch first, embedded in the HTML so the browser does
- * not wait for a second round trip (React Query picks it up as initial data).
+ * not wait for a second round trip (React Query picks it up as initial data),
+ * plus an early fetch of the first photo the visitor will see.
  */
-async function pageData(pathname: string): Promise<string> {
+async function pageData(pathname: string, search: string): Promise<string> {
   const m = pathname.match(/^\/product\/(\d{1,12})$/);
-  if (!m) return '';
-  const pub = await productPublic(Number(m[1]));
-  if (!pub) return '';
-  const json = JSON.stringify({ key: ['product', m[1]], data: { ...pub.payload, myReview: null } })
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026');
-  return `<script type="application/json" id="bf-data">${json}</script>`;
+  if (m) {
+    const pub = await productPublic(Number(m[1]));
+    return pub ? embed(['product', m[1]], { ...pub.payload, myReview: null }) : '';
+  }
+  if (pathname === '/products') {
+    const qs = new URLSearchParams(search);
+    if (qs.get('search')) return ''; // searches are not shared or cached
+    const category = qs.get('category') || 'all';
+    const page = Math.max(1, Number(qs.get('page')) || 1);
+    const list = await productListPayload({ category: category === 'all' ? undefined : category, page });
+    const first = list.products[0]?.image;
+    return preloadTag(picturePreload(first, LIST_CARD_SIZES, 'thumb')) + embed(['products', category, '', page], list);
+  }
+  return '';
 }
 
 export function createApp() {
@@ -132,7 +149,7 @@ function mountClient(app: express.Express) {
       const [meta, config, data] = await Promise.all([
         headFor(req.path, req.url.split('?')[1] || ''),
         configScript().catch(() => ''),
-        pageData(req.path).catch(() => ''),
+        pageData(req.path, req.url.split('?')[1] || '').catch(() => ''),
       ]);
       status = meta.status;
       html = template.replace(/<!--app-head-->[\s\S]*?<!--\/app-head-->/, `<!--app-head-->${renderHead(meta)}${config}${data}<!--/app-head-->`);

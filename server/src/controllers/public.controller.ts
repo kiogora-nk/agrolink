@@ -99,8 +99,22 @@ export async function home(_req: Request, res: Response) {
   });
 }
 
+type ListQuery = { category?: string; search?: string; page: number };
+const listCache = ttlCache<Awaited<ReturnType<typeof loadProductList>>>(30_000);
+
+/** One page of the shop list. Plain (non-search) pages are shared and cached 30 s. */
+export function productListPayload(q: ListQuery) {
+  if (q.search) return loadProductList(q);
+  return listCache.get(`${q.category || 'all'}|${q.page}`, () => loadProductList(q));
+}
+
 export async function listProducts(req: Request, res: Response) {
   const q = v.productListSchema.parse(req.query);
+  res.set('Cache-Control', 'public, max-age=30');
+  res.json(await productListPayload(q));
+}
+
+async function loadProductList(q: ListQuery) {
   const filter: Record<string, unknown> = { status: 'approved' };
   if (q.category && q.category !== 'all') filter.category = q.category;
   if (q.search) {
@@ -117,15 +131,14 @@ export async function listProducts(req: Request, res: Response) {
     Product.countDocuments(filter),
     Product.distinct('category', { status: 'approved' }),
   ]);
-  res.set('Cache-Control', 'public, max-age=30');
-  res.json({
+  return {
     products: items.map((p) => shortDesc(productCard(p))),
     page: q.page,
     pages: Math.max(1, Math.ceil(total / PER_PAGE)),
     total,
     perPage: PER_PAGE,
     categories: (categories.filter(Boolean) as string[]).sort(),
-  });
+  };
 }
 
 export async function productDetail(req: Request, res: Response) {

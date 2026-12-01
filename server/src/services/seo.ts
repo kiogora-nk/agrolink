@@ -40,7 +40,7 @@ export type HeadMeta = {
  * images.ts), so the early fetch is reused instead of downloading twice.
  */
 const CLOUD = /^https:\/\/res\.cloudinary\.com\/([^/]+)\/image\/upload\/(.+)$/;
-function picturePreload(value: string | null | undefined, sizes: string): HeadMeta['preloadImage'] {
+export function picturePreload(value: string | null | undefined, sizes: string, size: 'thumb' | 'full' = 'full'): HeadMeta['preloadImage'] {
   const v = (value || '').trim();
   if (!v) return undefined;
   const m = v.match(CLOUD);
@@ -48,7 +48,7 @@ function picturePreload(value: string | null | undefined, sizes: string): HeadMe
   if (m && own && m[1] === own) {
     const rest = m[2].replace(/^f_jpg\//, '');
     const at = (w: number) => `https://res.cloudinary.com/${m[1]}/image/upload/c_limit,w_${w},f_auto,q_auto/${rest}`;
-    return { href: at(1600), srcset: [480, 960, 1600].map((w) => `${at(w)} ${w}w`).join(', '), sizes };
+    return { href: at(size === 'thumb' ? 480 : 1600), srcset: [480, 960, 1600].map((w) => `${at(w)} ${w}w`).join(', '), sizes };
   }
   if (/^https?:/.test(v)) return { href: v };
   if (v.startsWith('/uploads/')) return { href: v, srcset: `${v}?size=thumb 480w, ${v} 1600w`, sizes };
@@ -336,15 +336,18 @@ async function buildHead(rawPath: string, search = ''): Promise<HeadMeta> {
   return meta;
 }
 
+export function preloadTag(p: HeadMeta['preloadImage']): string {
+  if (!p) return '';
+  return `<link rel="preload" as="image" href="${esc(p.href)}"${p.srcset ? ` imagesrcset="${esc(p.srcset)}" imagesizes="${esc(p.sizes || '')}"` : ''} fetchpriority="high">`;
+}
+
 export function renderHead(meta: HeadMeta): string {
   const c = company();
   const tags = [
     `<title>${esc(meta.title)}</title>`,
     `<meta name="description" content="${esc(meta.description)}">`,
     meta.robots ? `<meta name="robots" content="${esc(meta.robots)}">` : `<link rel="canonical" href="${esc(meta.canonical)}">`,
-    meta.preloadImage
-      ? `<link rel="preload" as="image" href="${esc(meta.preloadImage.href)}"${meta.preloadImage.srcset ? ` imagesrcset="${esc(meta.preloadImage.srcset)}" imagesizes="${esc(meta.preloadImage.sizes || '')}"` : ''} fetchpriority="high">`
-      : '',
+    preloadTag(meta.preloadImage),
     `<meta property="og:site_name" content="${esc(c.name)}">`,
     `<meta property="og:type" content="${meta.ogType}">`,
     `<meta property="og:title" content="${esc(meta.title)}">`,
