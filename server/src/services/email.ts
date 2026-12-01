@@ -3,7 +3,7 @@ import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 
 export type Attachment = { filename: string; content: Buffer; contentType: string };
-export type EmailProvider = 'brevo' | 'resend' | 'smtp' | 'log';
+export type EmailProvider = 'gmail_script' | 'brevo' | 'resend' | 'smtp' | 'log';
 
 /**
  * Transactional email. Fails soft: a delivery problem is logged and reported
@@ -13,13 +13,20 @@ export type EmailProvider = 'brevo' | 'resend' | 'smtp' | 'log';
  * Why HTTP providers: Render's free tier blocks outbound SMTP (ports 25, 465
  * and 587) since 26 Sep 2025, so Gmail SMTP cannot work there. Brevo (300
  * emails/day free) and Resend (100/day free) are called over HTTPS instead.
+ * 'gmail_script' keeps sending from the shop's own Gmail account: a small
+ * Google Apps Script web app (docs/gmail-script.gs) sends the mail and the
+ * API reaches it over HTTPS (about 100 recipients/day on a free Gmail).
  */
+const gmailScriptReady = () => Boolean(env.GMAIL_SCRIPT_URL && env.GMAIL_SCRIPT_SECRET);
+
 export function activeProvider(): EmailProvider {
   const p = env.EMAIL_PROVIDER;
+  if (p === 'gmail_script') return gmailScriptReady() ? 'gmail_script' : 'log';
   if (p === 'brevo') return env.BREVO_API_KEY ? 'brevo' : 'log';
   if (p === 'resend') return env.RESEND_API_KEY ? 'resend' : 'log';
   if (p === 'smtp') return env.MAIL_USERNAME && env.MAIL_PASSWORD ? 'smtp' : 'log';
   if (p === 'log') return 'log';
+  if (gmailScriptReady()) return 'gmail_script';
   if (env.BREVO_API_KEY) return 'brevo';
   if (env.RESEND_API_KEY) return 'resend';
   if (env.MAIL_USERNAME && env.MAIL_PASSWORD) return 'smtp';
@@ -88,7 +95,9 @@ export async function sendEmail(input: SendEmailInput): Promise<boolean> {
     return false;
   }
   try {
-    if (provider === 'brevo') {
+    if (provider === 'gmail_script') {
+      await sendViaGmailScript({ ...input, to: recipients }, name);
+    } else if (provider === 'brevo') {
       await postJson(
         'https://api.brevo.com/v3/smtp/email',
         { 'api-key': env.BREVO_API_KEY },
@@ -132,6 +141,43 @@ export async function sendEmail(input: SendEmailInput): Promise<boolean> {
   } catch (err) {
     logger.error({ err: (err as Error).message, provider, subject: input.subject }, 'Email send failed');
     return false;
+  }
+}
+
+/**
+ * Apps Script web apps answer a POST with a 302 to script.googleusercontent.com;
+ * fetch follows it as a GET, which is what Google expects. A script error comes
+ * back as an HTML page with status 200, so success is only {"ok":true}.
+ */
+async function sendViaGmailScript(input: SendEmailInput & { to: string[] }, name: string): Promise<void> {
+  const res = await fetch(env.GMAIL_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain;charset=utf-8' },
+    redirect: 'follow',
+    body: JSON.stringify({
+      secret: env.GMAIL_SCRIPT_SECRET,
+      to: input.to,
+      subject: input.subject,
+      text: input.text,
+      html: input.html || '',
+      name,
+      attachments: (input.attachments || []).map((a) => ({
+        filename: a.filename,
+        contentType: a.contentType,
+        data: a.content.toString('base64'),
+      })),
+    }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const text = await res.text().catch(() => '');
+  let body: { ok?: boolean; error?: string } = {};
+  try {
+    body = JSON.parse(text);
+  } catch {
+    /* not JSON: an error page */
+  }
+  if (!res.ok || body.ok !== true) {
+    throw new Error(`Gmail script failed (${res.status}): ${body.error || text.replace(/<[^>]+>/g, ' ').replace(/s+/g, ' ').slice(0, 200)}`);
   }
 }
 

@@ -53,9 +53,13 @@ const schema = z.object({
   CHIEF_ADMIN_EMAIL: z.string().default(''),
 
   // Email. EMAIL_PROVIDER picks the transport; 'auto' uses the first one
-  // configured (Brevo, then Resend, then SMTP). Render's free tier blocks
-  // outbound SMTP ports, so production on Render needs an HTTP provider.
-  EMAIL_PROVIDER: z.enum(['auto', 'brevo', 'resend', 'smtp', 'log']).default('auto'),
+  // configured (Gmail script, Brevo, Resend, then SMTP). Render's free tier
+  // blocks outbound SMTP ports, so production on Render needs an HTTP provider.
+  EMAIL_PROVIDER: z.enum(['auto', 'gmail_script', 'brevo', 'resend', 'smtp', 'log']).default('auto'),
+  // Gmail over HTTPS: a Google Apps Script web app running in the shop's own
+  // Gmail account (docs/gmail-script.gs). URL is the /exec deployment URL.
+  GMAIL_SCRIPT_URL: z.string().default(''),
+  GMAIL_SCRIPT_SECRET: z.string().default(''),
   BREVO_API_KEY: z.string().default(''),
   RESEND_API_KEY: z.string().default(''),
   MAIL_SERVER: z.string().default('smtp.gmail.com'),
