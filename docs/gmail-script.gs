@@ -13,6 +13,10 @@
  *       Execute as: Me.   Who has access: Anyone.
  *     Authorise when Google asks (Advanced -> Go to project -> Allow).
  *  4. Copy the Web app URL (ends in /exec). That is GMAIL_SCRIPT_URL on Render.
+ *  5. Choose "authorize" in the function list next to Run and click Run once;
+ *     allow the Gmail permission. (Without this, sending fails with "The script
+ *     does not have permission".) Then Deploy -> Manage deployments -> Edit ->
+ *     New version -> Deploy.
  *
  * "Anyone" only means the URL can be called; without the secret every request
  * is refused. Free Gmail allows about 100 recipients a day from scripts.
@@ -48,4 +52,13 @@ function doGet() {
 
 function reply_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * Run this once from the editor (function list -> authorize -> Run). It uses
+ * Gmail, so Google asks for the send-mail permission the web app needs.
+ */
+function authorize() {
+  GmailApp.getAliases();
+  Logger.log('Gmail access OK. Emails left today: ' + MailApp.getRemainingDailyQuota());
 }
