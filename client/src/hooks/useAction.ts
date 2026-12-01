@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { ApiError } from '../services/api';
 
@@ -16,6 +17,7 @@ export function useAction<TVars = void, TRes extends Msg = Msg>(
 ) {
   const qc = useQueryClient();
   const { notify } = useToast();
+  const confirm = useConfirm();
   const m = useMutation<TRes, ApiError, TVars>({
     mutationFn: fn,
     onSuccess: async (res, vars) => {
@@ -28,9 +30,9 @@ export function useAction<TVars = void, TRes extends Msg = Msg>(
       notify(err.message || 'Something went wrong. Please try again.', 'error');
     },
   });
-  const run = (vars: TVars) => {
+  const run = async (vars: TVars) => {
     if (m.isPending) return;
-    if (opts.confirm && !window.confirm(opts.confirm)) return;
+    if (opts.confirm && !(await confirm(opts.confirm))) return;
     m.mutate(vars);
   };
   return { ...m, run };

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AdminNav } from '../../components/AdminNav';
+import { useConfirm } from '../../context/ConfirmContext';
 import { useAction } from '../../hooks/useAction';
 import { useSeo } from '../../hooks/useSeo';
 import { api } from '../../services/api';
@@ -14,10 +15,11 @@ export default function Notify() {
   const [title, setTitle] = useState('Notification');
   const [message, setMessage] = useState('');
   const send = useAction(() => api<{ message: string }>('/api/admin/notify', { body: { userId, title, message } }), { onSuccess: () => navigate('/admin') });
-  const submit = (e: FormEvent) => {
+  const confirm = useConfirm();
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!message.trim()) return;
-    if (!userId && !window.confirm('Send this notification to ALL active users?')) return;
+    if (!userId && !(await confirm('Send this notification to ALL active users?'))) return;
     send.run();
   };
   return (

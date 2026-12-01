@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ErrorState, Picture, Spinner } from '../../components/ui';
 import { useMe } from '../../hooks/data';
+import { useConfirm } from '../../context/ConfirmContext';
 import { useAction } from '../../hooks/useAction';
 import { useSeo } from '../../hooks/useSeo';
 import { api, newToken } from '../../services/api';
@@ -26,6 +27,7 @@ export default function Till() {
   const [mpesaCode, setMpesaCode] = useState('');
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState(newToken);
+  const confirm = useConfirm();
 
   const q = useQuery({
     queryKey: ['pos', 'catalogue', term, category],
@@ -220,7 +222,7 @@ export default function Till() {
               </div>
             </details>
             <div className="mt-4 flex gap-2">
-              <button type="button" onClick={() => ids.length && window.confirm('Clear the current sale?') && setCart({})} className="btn-outline">Clear</button>
+              <button type="button" onClick={async () => { if (ids.length && (await confirm('Clear the current sale?'))) setCart({}); }} className="btn-outline">Clear</button>
               <button type="button" onClick={() => checkout.run()} disabled={!ids.length || checkout.isPending || short || codeBad} className="btn-primary flex-1 py-3 text-base">
                 {checkout.isPending ? 'Saving…' : 'Complete sale'}
               </button>

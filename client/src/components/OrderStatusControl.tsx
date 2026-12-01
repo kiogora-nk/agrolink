@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useConfirm } from '../context/ConfirmContext';
 import { useAction } from '../hooks/useAction';
 import { api } from '../services/api';
 import type { Order } from '../types';
@@ -8,6 +9,7 @@ const STATUSES = ['pending', 'confirmed', 'delivered', 'cancelled'] as const;
 /** Next-step buttons plus a full selector for corrections. */
 export function OrderStatusControl({ order, compact = false }: { order: Order; compact?: boolean }) {
   const [status, setStatus] = useState<string>(order.status);
+  const confirm = useConfirm();
   const update = useAction((s: string) => api<{ message: string }>(`/api/admin/orders/${order.id}/status`, { body: { status: s } }), {
     invalidate: [['admin']],
   });
@@ -21,7 +23,7 @@ export function OrderStatusControl({ order, compact = false }: { order: Order; c
         <button type="button" disabled={update.isPending} onClick={() => update.run('delivered')} className={`${btn} bg-green-600 hover:bg-green-700`}>Mark delivered</button>
       )}
       {!compact && (order.status === 'pending' || order.status === 'confirmed') && (
-        <button type="button" disabled={update.isPending} onClick={() => window.confirm('Cancel this order?') && update.run('cancelled')} className={`${btn} bg-red-600 hover:bg-red-700`}>Cancel</button>
+        <button type="button" disabled={update.isPending} onClick={async () => { if (await confirm('Cancel this order?')) void update.run('cancelled'); }} className={`${btn} bg-red-600 hover:bg-red-700`}>Cancel</button>
       )}
       <form
         className="flex items-center gap-1"

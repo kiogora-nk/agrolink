@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ErrorState, Spinner } from '../../components/ui';
 import { useMe } from '../../hooks/data';
+import { useConfirm } from '../../context/ConfirmContext';
 import { useAction } from '../../hooks/useAction';
 import { useSeo } from '../../hooks/useSeo';
 import { api } from '../../services/api';
@@ -19,6 +20,7 @@ export default function PosReceipt() {
   // null until the admin types: the code the cashier recorded is the starting value.
   const [code, setCode] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const confirm = useConfirm();
   const inv = { invalidate: [['pos']] };
   const pay = useAction((action: 'confirm' | 'fail') => api<{ message: string }>(`/api/pos/sales/${id}/payment`, { body: action === 'confirm' ? { action, paymentReference: code ?? q.data?.sale.paymentReference ?? '' } : { action } }), inv);
   const voidSale = useAction(() => api<{ message: string }>(`/api/pos/sales/${id}/void`, { body: { reason } }), { ...inv, confirm: 'Void this sale and return the stock?' });
@@ -80,7 +82,7 @@ export default function PosReceipt() {
           <input id="pref" required maxLength={20} autoComplete="off" value={code ?? s.paymentReference} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="e.g. QK73HS92LM" className="input uppercase" />
           <div className="mt-3 flex gap-2">
             <button type="submit" disabled={pay.isPending || (code ?? s.paymentReference).length < 6} className="btn bg-green-600 text-white">Confirm payment</button>
-            <button type="button" disabled={pay.isPending} onClick={() => window.confirm('Mark this payment as failed?') && pay.run('fail')} className="btn-danger">Mark failed</button>
+            <button type="button" disabled={pay.isPending} onClick={async () => { if (await confirm('Mark this payment as failed?')) void pay.run('fail'); }} className="btn-danger">Mark failed</button>
           </div>
         </form>
       )}
