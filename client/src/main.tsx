@@ -5,7 +5,7 @@ import { RouterProvider } from 'react-router/dom';
 import { ConfirmProvider } from './context/ConfirmContext';
 import { ToastProvider } from './context/ToastContext';
 import './index.css';
-import { router } from './routes';
+import { reloadForNewBuild, router } from './routes';
 import { ApiError, api } from './services/api';
 import type { SiteConfig } from './types';
 import { setCloudName } from './utils/images';
@@ -52,6 +52,11 @@ void queryClient
     }
   })
   .catch(() => undefined);
+
+// Vite's own signal that a preloaded file of the old build is gone.
+window.addEventListener('vite:preloadError', (event) => {
+  if (reloadForNewBuild()) event.preventDefault();
+});
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

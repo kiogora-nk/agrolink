@@ -102,6 +102,11 @@ function mountClient(app: express.Express) {
       },
     }),
   );
+  // A build file that is not there (an old tab after a deploy) is a real 404,
+  // never the HTML page: that would confuse the browser and could get cached.
+  app.get(/^\/assets\//, (_req: Request, res: Response) => {
+    res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('Not found');
+  });
   app.get(/^(?!\/api\/|\/uploads\/).*/, async (req: Request, res: Response) => {
     let html = template;
     let status = 200;

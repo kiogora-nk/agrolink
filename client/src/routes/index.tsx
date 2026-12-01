@@ -11,15 +11,27 @@ import { canManagePos, canManageProducts, canPos, Guard, isAdmin, isChief } from
  * own chunk, fetched on first visit. After a deploy an old tab may ask for a
  * chunk that no longer exists - reload once to pick up the new build.
  */
+const STALE_BUILD = /dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i;
+export const isStaleBuildError = (err: unknown) => STALE_BUILD.test(String((err as Error)?.message || err));
+
+/** Reload onto the new build, at most once per 30 seconds (a real outage cannot loop). */
+export function reloadForNewBuild(): boolean {
+  const last = Number(sessionStorage.getItem('chunk-reload') || 0);
+  if (Date.now() - last < 30_000) return false;
+  sessionStorage.setItem('chunk-reload', String(Date.now()));
+  window.location.reload();
+  return true;
+}
+
 function page(load: () => Promise<{ default: ComponentType }>) {
   return lazy(() =>
-    load().catch((err) => {
-      // At most one automatic reload per 30 seconds, so a real outage cannot loop.
-      const last = Number(sessionStorage.getItem('chunk-reload') || 0);
-      if (Date.now() - last > 30_000) {
-        sessionStorage.setItem('chunk-reload', String(Date.now()));
-        window.location.reload();
-      }
+    load()
+      // Vite resolves to undefined when the vite:preloadError handler started a
+      // reload: keep waiting for the reload instead of crashing on .default.
+      .then((m) => m ?? new Promise<never>(() => undefined))
+      .catch((err) => {
+      // Reloading: keep showing the current screen (no error flash, no report).
+      if (isStaleBuildError(err) && reloadForNewBuild()) return new Promise<never>(() => undefined);
       throw err;
     }),
   );
@@ -76,6 +88,18 @@ function RouteError() {
   const err = useRouteError();
   if (isRouteErrorResponse(err) && err.status === 404) return <P.NotFound />;
   const e = err as Error;
+  // Old tab after a deploy: not a bug, just ask for a reload. Not reported.
+  if (isStaleBuildError(err)) {
+    return (
+      <div className="container mx-auto px-4 py-10">
+        <div className="mx-auto max-w-md rounded-lg border border-amber-300 bg-amber-50 p-5 text-center">
+          <h1 className="text-lg font-bold text-amber-900">A new version of the site is available</h1>
+          <p className="mt-1 text-sm text-amber-900">Reload the page to continue.</p>
+          <button type="button" onClick={() => window.location.reload()} className="btn-primary mt-3">Reload</button>
+        </div>
+      </div>
+    );
+  }
   if (!(err instanceof ApiError)) {
     void api('/api/client-errors', {
       body: { message: String(e?.message || err).slice(0, 500), stack: e?.stack?.slice(0, 6000), path: window.location.pathname },
